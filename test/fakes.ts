@@ -75,7 +75,3 @@ export function fakeLog(): FakeLog {
 		entries,
 	};
 }
-
-export function javascript(code: string): Response {
-	return new Response(code, { headers: { "content-type": "application/javascript" } });
-}

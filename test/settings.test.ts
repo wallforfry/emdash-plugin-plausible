@@ -17,20 +17,26 @@ describe("loadConfig", () => {
 				proxy: true,
 				outboundLinks: true,
 				fileDownloads: true,
-				taggedEvents: false,
+				fileExtensions: [],
+				formSubmissions: false,
 				hashRouting: false,
 			},
 		});
 	});
 
 	it("keeps saved values over defaults", async () => {
-		const result = await loadConfig(fakeSettings({ domain: "example.com", proxy: false, taggedEvents: true }));
-		expect(result).toMatchObject({ status: "ready", config: { proxy: false, taggedEvents: true } });
+		const result = await loadConfig(fakeSettings({ domain: "example.com", proxy: false, formSubmissions: true }));
+		expect(result).toMatchObject({ status: "ready", config: { proxy: false, formSubmissions: true } });
 	});
 
 	it("normalizes a list of domains", async () => {
 		const result = await loadConfig(fakeSettings({ domain: " Example.com, , blog.example.com " }));
 		expect(result).toMatchObject({ status: "ready", config: { domain: "example.com,blog.example.com" } });
+	});
+
+	it("normalizes a list of file extensions", async () => {
+		const result = await loadConfig(fakeSettings({ domain: "example.com", fileExtensions: " .PDF, zip,, epub " }));
+		expect(result).toMatchObject({ status: "ready", config: { fileExtensions: ["pdf", "zip", "epub"] } });
 	});
 
 	it("reduces a self-hosted address to its origin", async () => {
@@ -45,6 +51,9 @@ describe("loadConfig", () => {
 		{ domain: "example.com", host: "https://stats.example.org/plausible" },
 		{ domain: "example.com", host: "not a url" },
 		{ domain: "example.com", proxy: "yes" },
+		{ domain: "example.com", formSubmissions: "on" },
+		{ domain: "example.com", fileExtensions: "*.pdf" },
+		{ domain: "example.com", fileExtensions: "tar.gz" },
 	])("reports invalid settings (%o)", async (values) => {
 		const result = await loadConfig(fakeSettings(values));
 		expect(result.status).toBe("invalid");
