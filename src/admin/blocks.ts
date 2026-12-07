@@ -140,7 +140,7 @@ export function staleNotice(oldestFetchedAt: number, now: number): Block {
 	return {
 		type: "banner",
 		variant: "alert",
-		title: "Plausible cannot be reached",
+		title: "Plausible did not answer",
 		description: `These figures are from up to ${String(minutes)} min ago.`,
 	};
 }
