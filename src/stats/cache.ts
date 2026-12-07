@@ -16,12 +16,8 @@ import {
 /** Several editors on the dashboard must stay well under Plausible's 600 requests per hour. */
 export const STATS_TTL_MS = 5 * 60 * 1000;
 
-/**
- * How long a past answer for today's date may stand in during an outage. Every
- * report query holds a date range built from it, so this also bounds how old
- * the figures served over a failure can be.
- */
-export const SITE_TODAY_MAX_STALE_MS = 60 * 60 * 1000;
+/** How long a past answer may stand in for Plausible during an outage. */
+export const MAX_STALE_MS = 60 * 60 * 1000;
 
 const entrySchema = z.object({ identity: z.string(), fetchedAt: z.number(), value: z.unknown() });
 
@@ -68,17 +64,16 @@ interface Slot<T> {
 	readonly name: string;
 	readonly request: unknown;
 	readonly schema: z.ZodType<T>;
-	readonly maxStaleMs: number;
 	readonly fetch: () => Promise<T>;
 }
 
 /**
  * One KV entry per slot, replaced when the request or the Plausible host
  * changes, so the store does not grow with each new day. A transient failure
- * serves the expired value of the same request, up to `maxStaleMs` old,
+ * serves the expired value of the same request, up to `MAX_STALE_MS` old,
  * rather than an error.
  */
-async function cached<T>(source: CachedStats, { name, request, schema, maxStaleMs, fetch }: Slot<T>): Promise<T> {
+async function cached<T>(source: CachedStats, { name, request, schema, fetch }: Slot<T>): Promise<T> {
 	const key = `stats:${name}`;
 	const identity = JSON.stringify({ host: source.api.host, request });
 	const entry = await readEntry(source, key, identity, schema);
@@ -89,18 +84,17 @@ async function cached<T>(source: CachedStats, { name, request, schema, maxStaleM
 		await writeEntry(source, key, { identity, fetchedAt: source.now, value });
 		return value;
 	} catch (error) {
-		if (entry && isTransient(error) && source.now - entry.fetchedAt < maxStaleMs) return entry.value;
+		if (entry && isTransient(error) && source.now - entry.fetchedAt < MAX_STALE_MS) return entry.value;
 		throw error;
 	}
 }
 
-/** The query holds its date range, which `SITE_TODAY_MAX_STALE_MS` already bounds. */
 export function cachedQuery(source: CachedStats, slot: string, query: StatsQuery): Promise<readonly StatsRow[]> {
 	const fetch = () => queryStats(source.api, query);
-	return cached(source, { name: slot, request: query, schema: rowsSchema, maxStaleMs: Infinity, fetch });
+	return cached(source, { name: slot, request: query, schema: rowsSchema, fetch });
 }
 
 export function cachedSiteToday(source: CachedStats, siteId: string): Promise<string> {
 	const fetch = () => querySiteToday(source.api, siteId);
-	return cached(source, { name: "today", request: siteId, schema: isoDateSchema, maxStaleMs: SITE_TODAY_MAX_STALE_MS, fetch });
+	return cached(source, { name: "today", request: siteId, schema: isoDateSchema, fetch });
 }

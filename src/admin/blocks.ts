@@ -114,7 +114,7 @@ const ERROR_MESSAGES: Readonly<Record<StatsErrorKind, string>> = {
 	not_found: "Plausible does not know this site. Check the site domain in the plugin settings.",
 	rate_limited: "Plausible's request limit is reached. The figures come back within the hour.",
 	rejected: "Plausible rejected the query.",
-	unavailable: "Plausible cannot be reached right now.",
+	unavailable: "Plausible cannot be reached right now. If this lasts, check the Plausible host in the plugin settings.",
 	blocked_host:
 		"EmDash refuses requests to local and private addresses. Set a Plausible host that resolves to a public address.",
 };

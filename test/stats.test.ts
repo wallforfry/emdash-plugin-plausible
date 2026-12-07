@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { SITE_TODAY_MAX_STALE_MS, STATS_TTL_MS, cachedQuery, cachedSiteToday } from "../src/stats/cache.js";
+import { MAX_STALE_MS, STATS_TTL_MS, cachedQuery, cachedSiteToday } from "../src/stats/cache.js";
 import { querySiteToday, queryStats, type StatsQuery } from "../src/stats/client.js";
 import { breakdown, summary, timeseries } from "../src/stats/reports.js";
 import { fakeHttp, fakeKv, fakeLog } from "./fakes.js";
@@ -121,6 +121,13 @@ describe("cachedQuery", () => {
 		expect(await cachedQuery({ kv, log, api: down.api, now: NOW + STATS_TTL_MS }, "slot", QUERY)).toEqual(ROWS.results);
 	});
 
+	it("gives up on expired rows an hour old", async () => {
+		const { kv } = fakeKv();
+		await cachedQuery({ kv, log, api: api(() => json(ROWS)).api, now: NOW }, "slot", QUERY);
+		const down = api(() => json({ error: "down" }, 503)).api;
+		await expect(cachedQuery({ kv, log, api: down, now: NOW + MAX_STALE_MS }, "slot", QUERY)).rejects.toMatchObject({ kind: "unavailable" });
+	});
+
 	it.each([
 		[401, "unauthorized"],
 		[404, "not_found"],
@@ -155,14 +162,21 @@ describe("cachedQuery", () => {
 			const { kv } = fakeKv();
 			await cachedSiteToday({ kv, log, api: api(() => resolved("2026-12-07")).api, now: NOW }, "example.com");
 			const down = api(() => json({ error: "down" }, 503)).api;
-			expect(await cachedSiteToday({ kv, log, api: down, now: NOW + SITE_TODAY_MAX_STALE_MS - 1 }, "example.com")).toBe("2026-12-07");
+			expect(await cachedSiteToday({ kv, log, api: down, now: NOW + MAX_STALE_MS - 1 }, "example.com")).toBe("2026-12-07");
 		});
 
 		it("gives up on a past answer an hour old", async () => {
 			const { kv } = fakeKv();
 			await cachedSiteToday({ kv, log, api: api(() => resolved("2026-12-07")).api, now: NOW }, "example.com");
 			const down = api(() => json({ error: "down" }, 503)).api;
-			await expect(cachedSiteToday({ kv, log, api: down, now: NOW + SITE_TODAY_MAX_STALE_MS }, "example.com")).rejects.toMatchObject({
+			await expect(cachedSiteToday({ kv, log, api: down, now: NOW + MAX_STALE_MS }, "example.com")).rejects.toMatchObject({
+				kind: "unavailable",
+			});
+		});
+
+		it("rejects a resolved date that does not exist", async () => {
+			const { kv } = fakeKv();
+			await expect(cachedSiteToday({ kv, log, api: api(() => resolved("2026-13-45")).api, now: NOW }, "example.com")).rejects.toMatchObject({
 				kind: "unavailable",
 			});
 		});

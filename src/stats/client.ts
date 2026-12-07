@@ -105,9 +105,17 @@ export async function queryStats(api: StatsApi, query: StatsQuery): Promise<read
 }
 
 /** Today's date (YYYY-MM-DD) in the site's time zone, which only Plausible knows. */
-export const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const isoDateSchema = z
+	.string()
+	.regex(/^\d{4}-\d{2}-\d{2}$/)
+	.refine((day) => {
+		const date = new Date(`${day}T00:00:00Z`);
+		return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day);
+	}, "not a calendar date");
 
 export async function querySiteToday(api: StatsApi, siteId: string): Promise<string> {
 	const resolved = await postQuery(api, { site_id: siteId, metrics: ["visitors"], date_range: "day" }, resolvedDaySchema);
-	return resolved.query.date_range[0].slice(0, 10);
+	const day = isoDateSchema.safeParse(resolved.query.date_range[0].slice(0, 10));
+	if (!day.success) throw new StatsError("unavailable", "Unexpected date from the Stats API");
+	return day.data;
 }

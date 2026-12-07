@@ -60,16 +60,16 @@ function totals(rows: readonly StatsRow[]): Totals {
 
 export async function summary(source: ReportSource, period: Period): Promise<Summary> {
 	const ranges = periodRanges(period, source.today);
-	const [current, previous] = await Promise.all(
-		(["current", "previous"] as const).map((which) =>
-			cachedQuery(source, `summary:${period}:${which}`, {
+	const totalsOf = async (which: "current" | "previous") =>
+		totals(
+			await cachedQuery(source, `summary:${period}:${which}`, {
 				site_id: source.siteId,
 				date_range: ranges[which],
 				metrics: TOTAL_METRICS,
 			}),
-		),
-	);
-	return { current: totals(current ?? []), previous: totals(previous ?? []) };
+		);
+	const [current, previous] = await Promise.all([totalsOf("current"), totalsOf("previous")]);
+	return { current, previous };
 }
 
 /**
