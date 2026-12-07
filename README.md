@@ -44,6 +44,7 @@ settings requires the `plugins:manage` permission.
 | Serve through the site | on | Embeds the tracker in the page and relays events through the site (see below). |
 | Track outbound links | on | Sends an `Outbound Link: Click` event for links to other sites. |
 | Track file downloads | on | Sends a `File Download` event for links to common file types. |
+| Downloaded file types | empty | Extensions counted as downloads, such as `pdf, zip, epub`. They replace Plausible's list of common types; empty keeps that list. |
 | Track form submissions | off | Sends a `Form: Submission` event when a visitor submits a form. Plausible shows it once a goal of that name exists. |
 | Hash-based routing | off | Counts a page view each time the URL fragment changes. |
 

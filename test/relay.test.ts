@@ -10,6 +10,7 @@ const CONFIG: PlausibleConfig = {
 	proxy: true,
 	outboundLinks: true,
 	fileDownloads: true,
+	fileExtensions: [],
 	formSubmissions: true,
 	hashRouting: false,
 };

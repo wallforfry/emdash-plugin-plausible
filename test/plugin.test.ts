@@ -89,6 +89,7 @@ describe("plugin declaration", () => {
 			"proxy",
 			"outboundLinks",
 			"fileDownloads",
+			"fileExtensions",
 			"formSubmissions",
 			"hashRouting",
 		]);

@@ -35,6 +35,13 @@ export const settingsSchema = {
 		label: "Track file downloads",
 		default: true,
 	},
+	fileExtensions: {
+		type: "string",
+		label: "Downloaded file types",
+		description:
+			"Extensions counted as file downloads, separated by commas (pdf, zip). Leave empty for Plausible's list of common types.",
+		default: "",
+	},
 	formSubmissions: {
 		type: "boolean",
 		label: "Track form submissions",
@@ -53,16 +60,24 @@ type SettingKey = keyof typeof settingsSchema;
 
 const HOSTNAME = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-const domainSchema = z
-	.string()
-	.transform((value) =>
-		value
-			.split(",")
-			.map((part) => part.trim().toLowerCase())
-			.filter((part) => part !== ""),
-	)
+const EXTENSION = /^[a-z0-9]+$/;
+
+/** Comma-separated admin input, trimmed and lowercased, without empty entries. */
+const listSchema = z.string().transform((value) =>
+	value
+		.split(",")
+		.map((part) => part.trim().toLowerCase())
+		.filter((part) => part !== ""),
+);
+
+const domainSchema = listSchema
 	.pipe(z.array(z.string().regex(HOSTNAME, "Not a domain name")).min(1))
 	.transform((parts) => parts.join(","));
+
+/** Empty means the tracker's default list. */
+const fileExtensionsSchema = listSchema
+	.transform((parts) => parts.map((part) => part.replace(/^\./, "")))
+	.pipe(z.array(z.string().regex(EXTENSION, "Not a file extension")));
 
 const hostSchema = z
 	.url({ protocol: /^https?$/ })
@@ -76,6 +91,7 @@ export const configSchema = z.object({
 	proxy: z.boolean(),
 	outboundLinks: z.boolean(),
 	fileDownloads: z.boolean(),
+	fileExtensions: fileExtensionsSchema,
 	formSubmissions: z.boolean(),
 	hashRouting: z.boolean(),
 });

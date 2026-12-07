@@ -6,6 +6,8 @@
 
 - **Track form submissions** setting: sends a `Form: Submission` event when a visitor submits a
   form.
+- **Downloaded file types** setting: the extensions counted as file downloads, replacing
+  Plausible's default list when set.
 
 ### Changed
 

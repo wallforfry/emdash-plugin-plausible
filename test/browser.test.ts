@@ -46,6 +46,15 @@ describe("browser entry", () => {
 	});
 
 	it.each([
+		["the default list when no extension is set", { fileDownloads: "true", fileExtensions: "" }, true],
+		["the configured extensions", { fileDownloads: "true", fileExtensions: "pdf,zip" }, { fileExtensions: ["pdf", "zip"] }],
+		["nothing when downloads are off", { fileDownloads: "false", fileExtensions: "pdf" }, false],
+	])("tracks downloads with %s", async (_label, attributes, expected) => {
+		await run(new FakeScript({ domain: "example.com", api: "/event", ...attributes }));
+		expect(init).toHaveBeenCalledWith(expect.objectContaining({ fileDownloads: expected }));
+	});
+
+	it.each([
 		["no script element", null],
 		["no domain", new FakeScript({ api: "/event" })],
 		["no endpoint", new FakeScript({ domain: "example.com" })],

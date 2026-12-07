@@ -30,6 +30,7 @@ export function trackerFragment(config: PlausibleConfig): PageFragmentContributi
 			"data-api": eventEndpoint(config),
 			"data-outbound-links": String(config.outboundLinks),
 			"data-file-downloads": String(config.fileDownloads),
+			"data-file-extensions": config.fileExtensions.join(","),
 			"data-form-submissions": String(config.formSubmissions),
 			"data-hash-routing": String(config.hashRouting),
 		},

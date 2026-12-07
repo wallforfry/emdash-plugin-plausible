@@ -10,6 +10,7 @@ const BASE: PlausibleConfig = {
 	proxy: true,
 	outboundLinks: false,
 	fileDownloads: false,
+	fileExtensions: [],
 	formSubmissions: false,
 	hashRouting: false,
 };
@@ -26,7 +27,14 @@ describe("eventEndpoint", () => {
 
 describe("trackerFragment", () => {
 	it("embeds the bundled tracker with every setting as an attribute", () => {
-		const all = { ...BASE, outboundLinks: true, fileDownloads: true, formSubmissions: true, hashRouting: true };
+		const all = {
+			...BASE,
+			outboundLinks: true,
+			fileDownloads: true,
+			fileExtensions: ["pdf", "zip"],
+			formSubmissions: true,
+			hashRouting: true,
+		};
 		expect(trackerFragment(all)).toEqual({
 			kind: "inline-script",
 			placement: "head",
@@ -36,6 +44,7 @@ describe("trackerFragment", () => {
 				"data-api": EVENT_PATH,
 				"data-outbound-links": "true",
 				"data-file-downloads": "true",
+				"data-file-extensions": "pdf,zip",
 				"data-form-submissions": "true",
 				"data-hash-routing": "true",
 			},
@@ -48,6 +57,7 @@ describe("trackerFragment", () => {
 			attributes: {
 				"data-outbound-links": "false",
 				"data-file-downloads": "false",
+				"data-file-extensions": "",
 				"data-form-submissions": "false",
 				"data-hash-routing": "false",
 			},

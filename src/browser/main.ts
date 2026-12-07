@@ -7,13 +7,14 @@ import { init } from "@plausible-analytics/tracker";
 const script = document.currentScript;
 
 if (script instanceof HTMLScriptElement) {
-	const { domain, api, outboundLinks, fileDownloads, formSubmissions, hashRouting } = script.dataset;
+	const { domain, api, outboundLinks, fileDownloads, fileExtensions, formSubmissions, hashRouting } = script.dataset;
 	if (domain && api) {
+		const extensions = fileExtensions ? fileExtensions.split(",") : [];
 		init({
 			domain,
 			endpoint: api,
 			outboundLinks: outboundLinks === "true",
-			fileDownloads: fileDownloads === "true",
+			fileDownloads: fileDownloads === "true" && (extensions.length > 0 ? { fileExtensions: extensions } : true),
 			formSubmissions: formSubmissions === "true",
 			hashBasedRouting: hashRouting === "true",
 		});
