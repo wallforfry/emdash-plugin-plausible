@@ -1,0 +1,61 @@
+{
+	"name": "emdash-plugin-plausible",
+	"version": "0.1.0",
+	"description": "Native EmDash plugin that adds Plausible Analytics to the public site, configured from the admin.",
+	"license": "MIT",
+	"author": "Wallerand Delevacq",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/wallforfry/emdash-plugin-plausible.git"
+	},
+	"keywords": [
+		"emdash",
+		"emdash-plugin",
+		"plausible",
+		"analytics"
+	],
+	"type": "module",
+	"main": "./dist/index.mjs",
+	"types": "./dist/index.d.mts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.mts",
+			"import": "./dist/index.mjs"
+		}
+	},
+	"files": [
+		"dist",
+		"CHANGELOG.md"
+	],
+	"engines": {
+		"node": ">=22.12.0"
+	},
+	"scripts": {
+		"build": "tsdown",
+		"dev": "tsdown --watch",
+		"typecheck": "tsc --noEmit",
+		"lint": "eslint .",
+		"test": "vitest run",
+		"check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+		"prepublishOnly": "pnpm check"
+	},
+	"peerDependencies": {
+		"astro": ">=6.0.0",
+		"emdash": ">=1.7.0 <2.0.0"
+	},
+	"devDependencies": {
+		"@commitlint/cli": "^21.3.0",
+		"@commitlint/config-conventional": "^21.3.0",
+		"@eslint/js": "^9.39.5",
+		"@types/node": "^24.0.0",
+		"astro": "^7.3.2",
+		"emdash": "1.7.1",
+		"eslint": "^9.39.5",
+		"globals": "^16.0.0",
+		"tsdown": "^0.23.8",
+		"typescript": "~6.0.3",
+		"typescript-eslint": "^8.74.0",
+		"vitest": "^5.1.2"
+	},
+	"packageManager": "pnpm@10.33.3"
+}
