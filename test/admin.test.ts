@@ -103,13 +103,26 @@ describe("audience route", () => {
 	it.each([
 		["no domain", { apiKey: "key" }, "set the site domain"],
 		["no API key", { domain: "example.com" }, "add a stats api key"],
-		["invalid settings", { domain: "not a domain", apiKey: "key" }, "invalid"],
+		["invalid settings", { domain: "not a domain", apiKey: "key" }, "tracking is off"],
 	])("explains the setup with %s", async (_label, settings, text) => {
 		const { ctx, queries } = context({ settings });
 		const response = await audience({ type: "page_load", page: "/" }, ctx, NOW);
 		expect(types(response.blocks)).toEqual(["empty"]);
 		expect(JSON.stringify(response.blocks).toLowerCase()).toContain(text);
 		expect(queries).toEqual([]);
+	});
+
+	it.each(["/", "widget:audience"])("names the invalid settings on %s", async (page) => {
+		const { ctx } = context({ settings: { domain: "pas un domaine", host: "ftp://stats.example.org", apiKey: "key" } });
+		const response = await audience({ type: "page_load", page }, ctx, NOW);
+		expect(response.blocks).toEqual([
+			{
+				type: "empty",
+				title: "Plausible is not connected",
+				description:
+					'Tracking is off until these settings are fixed (Plugins, gear icon on Plausible Analytics). Site domain: "pas un domaine" is not a domain name. Plausible host: Not an http or https address.',
+			},
+		]);
 	});
 
 	it("asks for the key again when EmDash can no longer decrypt it", async () => {

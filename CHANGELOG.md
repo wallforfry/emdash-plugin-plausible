@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Site domain** accepts a pasted address: the scheme, path, query and fragment of each entry are
+  dropped, so `https://example.com/` gives `example.com` instead of turning tracking off.
+- **Plausible host** ignores surrounding spaces.
+- The Audience page and widget name each invalid setting by its label and give the reason, such as
+  `Site domain: "not a domain" is not a domain name`, instead of a generic message. The server log
+  uses the same wording.
+
 ## 0.2.0 (2026-12-07)
 
 ### Added

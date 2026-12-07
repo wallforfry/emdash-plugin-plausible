@@ -1,5 +1,6 @@
 import type { Block } from "@emdash-cms/blocks";
 
+import { formatIssue, type SettingIssue } from "../settings.js";
 import type { StatsErrorKind } from "../stats/client.js";
 import { type Period, PERIOD_LABELS, PERIODS } from "../stats/period.js";
 import type { Breakdown, BreakdownRow, Summary, Timeseries } from "../stats/reports.js";
@@ -151,13 +152,24 @@ export function errorBanner(kind: StatsErrorKind, detail?: string): Block {
 	return { type: "banner", variant: "error", title: "Statistics unavailable", description };
 }
 
-export function setupNotice(missing: "domain" | "apiKey" | "unreadableKey" | "invalid"): Block {
+const NOT_CONNECTED = "Plausible is not connected";
+
+export function setupNotice(missing: "domain" | "apiKey" | "unreadableKey"): Block {
 	const description = {
 		domain: "Set the site domain in the plugin settings (Plugins, gear icon on Plausible Analytics).",
 		apiKey: "Add a Stats API key in the plugin settings to show the audience here. Tracking works without it.",
 		unreadableKey:
 			"The Stats API key cannot be decrypted, because EMDASH_ENCRYPTION_KEY changed. Enter the key again in the plugin settings.",
-		invalid: "The plugin settings are invalid. Open them from Plugins, gear icon on Plausible Analytics.",
 	}[missing];
-	return { type: "empty", title: "Plausible is not connected", description };
+	return { type: "empty", title: NOT_CONNECTED, description };
+}
+
+/** Tracking is off too: the editor sees nothing else telling them which setting to fix. */
+export function invalidSettingsNotice(issues: readonly SettingIssue[]): Block {
+	const fixes = issues.map((issue) => `${formatIssue(issue)}.`).join(" ");
+	return {
+		type: "empty",
+		title: NOT_CONNECTED,
+		description: `Tracking is off until these settings are fixed (Plugins, gear icon on Plausible Analytics). ${fixes}`,
+	};
 }
