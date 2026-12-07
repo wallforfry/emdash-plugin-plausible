@@ -131,6 +131,14 @@ describe("audience route", () => {
 		expect(validateBlockResponse(response, { pluginPagePaths: ["/"] })).toEqual({ valid: true, errors: [] });
 	});
 
+	it("gives the age of the oldest answer from the cache", async () => {
+		const { kv } = fakeKv();
+		await audience({ type: "page_load", page: "/" }, context({ kv }).ctx, NOW);
+		await audience({ type: "page_load", page: "widget:audience" }, context({ kv }).ctx, NOW + 6 * 60 * 1000);
+		const response = await audience({ type: "page_load", page: "/" }, context({ kv, status: 503 }).ctx, NOW + 12 * 60 * 1000);
+		expect(response.blocks[0]).toMatchObject({ description: "These figures are from up to 12 min ago." });
+	});
+
 	it("shows fresh figures without a notice", async () => {
 		const { kv } = fakeKv();
 		await audience({ type: "page_load", page: "/" }, context({ kv }).ctx, NOW);
