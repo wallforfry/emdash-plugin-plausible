@@ -1,0 +1,30 @@
+---
+import { EmDashBodyEnd, EmDashBodyStart, EmDashHead } from "emdash/ui";
+import { createPublicPageContext } from "emdash/page";
+
+interface Props {
+  readonly title: string;
+}
+
+const { title } = Astro.props;
+const page = createPublicPageContext({ Astro, kind: "custom", title });
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{title}</title>
+    <EmDashHead page={page} />
+  </head>
+  <body>
+    <EmDashBodyStart page={page} />
+    <nav>
+      <a href="/">Home</a> <a href="/pricing">Pricing</a> <a href="/blog/hello">Blog</a>
+      <a href="/files/brochure.pdf">Brochure</a> <a href="https://example.com">Outbound</a>
+    </nav>
+    <h1>{title}</h1>
+    <slot />
+    <EmDashBodyEnd page={page} />
+  </body>
+</html>
