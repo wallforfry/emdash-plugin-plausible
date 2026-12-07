@@ -9,7 +9,7 @@ export const settingsSchema = {
 		type: "string",
 		label: "Site domain",
 		description:
-			"Domain registered in Plausible, without https:// (example.com). Separate several domains with commas. Leave empty to turn tracking off.",
+			"Domain registered in Plausible (example.com). A pasted address such as https://example.com/ is reduced to its domain. Separate several domains with commas. Leave empty to turn tracking off.",
 	},
 	host: {
 		type: "url",
@@ -64,6 +64,10 @@ export const settingsSchema = {
 
 type SettingKey = keyof typeof settingsSchema;
 
+function isSettingKey(key: PropertyKey): key is SettingKey {
+	return key in settingsSchema;
+}
+
 const HOSTNAME = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 const EXTENSION = /^[a-z0-9]+$/;
@@ -76,17 +80,29 @@ const listSchema = z.string().transform((value) =>
 		.filter((part) => part !== ""),
 );
 
+/** Editors paste the address of their site: keep its host name only. */
+function domainOf(entry: string): string {
+	return entry.replace(/^[a-z][a-z0-9+.-]*:\/\//, "").replace(/[/?#].*$/, "");
+}
+
 const domainSchema = listSchema
-	.pipe(z.array(z.string().regex(HOSTNAME, "Not a domain name")).min(1))
+	.transform((parts) => parts.map(domainOf))
+	.pipe(
+		z
+			.array(z.string().regex(HOSTNAME, { error: (issue) => `"${String(issue.input)}" is not a domain name` }))
+			.min(1),
+	)
 	.transform((parts) => parts.join(","));
 
 /** Empty means the tracker's default list. */
 const fileExtensionsSchema = listSchema
 	.transform((parts) => parts.map((part) => part.replace(/^\./, "")))
-	.pipe(z.array(z.string().regex(EXTENSION, "Not a file extension")));
+	.pipe(z.array(z.string().regex(EXTENSION, { error: (issue) => `"${String(issue.input)}" is not a file extension` })));
 
 const hostSchema = z
-	.url({ protocol: /^https?$/ })
+	.string()
+	.trim()
+	.pipe(z.url({ protocol: /^https?$/, error: "Not an http or https address" }))
 	.transform((value) => new URL(value))
 	.refine((url) => url.pathname === "/" && url.search === "" && url.hash === "", "The host must not have a path")
 	.transform((url) => url.origin);
@@ -109,9 +125,25 @@ export function statsSiteId(config: PlausibleConfig): string {
 	return config.domain.split(",")[0] ?? config.domain;
 }
 
+/** A rejected setting, named by its label in the admin form. */
+export interface SettingIssue {
+	readonly setting: string;
+	readonly message: string;
+}
+
+export function formatIssue(issue: SettingIssue): string {
+	return `${issue.setting}: ${issue.message}`;
+}
+
+function settingIssue(issue: z.core.$ZodIssue): SettingIssue {
+	const key = issue.path[0];
+	const setting = key !== undefined && isSettingKey(key) ? settingsSchema[key].label : issue.path.join(".");
+	return { setting, message: issue.message };
+}
+
 export type ConfigResult =
 	| { readonly status: "disabled" }
-	| { readonly status: "invalid"; readonly issues: readonly string[] }
+	| { readonly status: "invalid"; readonly issues: readonly SettingIssue[] }
 	| { readonly status: "ready"; readonly config: PlausibleConfig };
 
 /** EmDash does not write schema defaults to the store: a missing value falls back to its default here. */
@@ -122,17 +154,14 @@ async function read(settings: SettingsAccess, key: SettingKey): Promise<unknown>
 }
 
 export async function loadConfig(settings: SettingsAccess): Promise<ConfigResult> {
-	const keys = Object.keys(configSchema.shape).filter((key): key is SettingKey => key in settingsSchema);
+	const keys = Object.keys(configSchema.shape).filter(isSettingKey);
 	const raw = Object.fromEntries(await Promise.all(keys.map(async (key) => [key, await read(settings, key)] as const)));
 
 	if (typeof raw.domain !== "string" || raw.domain.trim() === "") return { status: "disabled" };
 
 	const parsed = configSchema.safeParse(raw);
 	if (!parsed.success) {
-		return {
-			status: "invalid",
-			issues: parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`),
-		};
+		return { status: "invalid", issues: parsed.error.issues.map(settingIssue) };
 	}
 	return { status: "ready", config: parsed.data };
 }

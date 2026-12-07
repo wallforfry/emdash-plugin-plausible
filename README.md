@@ -39,7 +39,7 @@ settings requires the `plugins:manage` permission.
 
 | Setting | Default | Effect |
 | --- | --- | --- |
-| Site domain | empty | Domain registered in Plausible, such as `example.com`. Several domains are separated by commas. Empty turns tracking off. |
+| Site domain | empty | Domain registered in Plausible, such as `example.com`. A pasted address is reduced to its domain: `https://Example.com/blog/` gives `example.com`. Several domains are separated by commas. Empty turns tracking off. |
 | Plausible host | `https://plausible.io` | Address of the Plausible instance, without a path. |
 | Relay events through the site | on | Sends events to the site, which forwards them to Plausible (see below). |
 | Track outbound links | on | Sends an `Outbound Link: Click` event for links to other sites. |
@@ -58,8 +58,10 @@ submitted for a form: the tracker has no option to turn this off. A form carryin
 inside an element that does, sends its custom event instead of `Form: Submission`. A form submitted
 by script with `form.submit()` fires no submit event, so it is not counted.
 
-A change applies to the next page rendered. Invalid settings (a URL in the domain field, a host with
-a path) turn tracking off and are reported in the server log.
+A change applies to the next page rendered. EmDash checks only the type of a setting when it is
+saved, so an invalid value (a domain with a space, a host with a path) is accepted by the form. It
+turns tracking off; the Audience page and widget then name each invalid setting and the reason, and
+the server log reports the same.
 
 ## Audience in the admin
 

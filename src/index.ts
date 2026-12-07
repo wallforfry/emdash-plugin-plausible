@@ -5,7 +5,7 @@ import { name as PACKAGE, version as VERSION } from "../package.json";
 import { AUDIENCE_PAGE, AUDIENCE_WIDGET, audience } from "./admin/route.js";
 import { legacyCacheCleanup } from "./legacy-cache.js";
 import { MAX_EVENT_BYTES, relayEvent } from "./relay.js";
-import { loadConfig, type PlausibleConfig, settingsSchema } from "./settings.js";
+import { formatIssue, loadConfig, type PlausibleConfig, settingsSchema } from "./settings.js";
 import { EVENT_ROUTE, PLUGIN_ID, trackerFragment } from "./tracker.js";
 
 /** Add to `plugins: []` of the `emdash()` integration in `astro.config.mjs`. */
@@ -20,7 +20,9 @@ export function plausiblePlugin(): PluginDescriptor {
 
 async function readyConfig(ctx: PluginContext): Promise<PlausibleConfig | null> {
 	const result = await loadConfig(ctx.settings);
-	if (result.status === "invalid") ctx.log.warn("Plausible settings are invalid, tracking is off", { issues: result.issues });
+	if (result.status === "invalid") {
+		ctx.log.warn("Plausible settings are invalid, tracking is off", { issues: result.issues.map(formatIssue) });
+	}
 	return result.status === "ready" ? result.config : null;
 }
 

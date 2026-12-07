@@ -12,6 +12,7 @@ import {
 	chartBlock,
 	dashboardLink,
 	errorBanner,
+	invalidSettingsNotice,
 	PERIOD_ACTION,
 	periodPicker,
 	setupNotice,
@@ -80,7 +81,8 @@ export async function audience(input: unknown, ctx: PluginContext, now: number):
 	const interaction = parsed.data;
 
 	const result = await loadConfig(ctx.settings);
-	if (result.status !== "ready") return { blocks: [setupNotice(result.status === "disabled" ? "domain" : "invalid")] };
+	if (result.status === "disabled") return { blocks: [setupNotice("domain")] };
+	if (result.status === "invalid") return { blocks: [invalidSettingsNotice(result.issues)] };
 	const { config } = result;
 	const statsKey = await loadStatsKey(ctx.settings);
 	if (statsKey.status === "missing") return { blocks: [setupNotice("apiKey")] };
