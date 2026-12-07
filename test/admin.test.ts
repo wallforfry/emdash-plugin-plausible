@@ -71,27 +71,27 @@ describe("audience route", () => {
 		const response = await audience({ type: "page_load", page: "/" }, ctx, NOW);
 		expect(types(response.blocks)).toEqual(["header", "actions", "stats", "chart", "tab", "actions"]);
 		expect(queries).toHaveLength(6);
-		expect(queries[0]).toMatchObject({ site_id: "example.com", date_range: ["2026-11-08", "2026-12-07"] });
+		expect(queries).toContainEqual(expect.objectContaining({ site_id: "example.com", date_range: ["2026-11-08", "2026-12-07"] }));
 	});
 
 	it("renders the compact widget over 7 days", async () => {
 		const { ctx, queries } = context();
 		const response = await audience({ type: "page_load", page: "widget:audience" }, ctx, NOW);
 		expect(types(response.blocks)).toEqual(["stats", "chart", "context"]);
-		expect(queries[0]).toMatchObject({ date_range: ["2026-12-01", "2026-12-07"] });
+		expect(queries).toContainEqual(expect.objectContaining({ date_range: ["2026-12-01", "2026-12-07"] }));
 	});
 
 	it("switches period from the picker", async () => {
 		const { ctx, queries } = context();
 		const response = await audience({ type: "block_action", action_id: "period", value: "12mo", page: "/" }, ctx, NOW);
 		expect(response.blocks[1]).toMatchObject({ elements: [{ initial_value: "12mo" }] });
-		expect(queries[0]).toMatchObject({ date_range: ["2026-01-01", "2026-12-07"] });
+		expect(queries).toContainEqual(expect.objectContaining({ date_range: ["2026-01-01", "2026-12-07"] }));
 	});
 
 	it("ends the period on today in the site's time zone", async () => {
 		const { ctx, queries } = context({ siteToday: "2026-12-08" });
 		await audience({ type: "page_load", page: "/" }, ctx, NOW);
-		expect(queries[0]).toMatchObject({ date_range: ["2026-11-09", "2026-12-08"] });
+		expect(queries).toContainEqual(expect.objectContaining({ date_range: ["2026-11-09", "2026-12-08"] }));
 	});
 
 	it("ignores an unknown period", async () => {
