@@ -17,6 +17,9 @@ importers:
       '@eslint/js':
         specifier: ^9.39.5
         version: 9.39.5
+      '@plausible-analytics/tracker':
+        specifier: 0.4.7
+        version: 0.4.7
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
@@ -32,6 +35,9 @@ importers:
       globals:
         specifier: ^16.0.0
         version: 16.5.0
+      rolldown:
+        specifier: 1.3.4
+        version: 1.3.4
       tsdown:
         specifier: ^0.23.8
         version: 0.23.8(typescript@6.0.3)
@@ -1013,6 +1019,9 @@ packages:
     peerDependencies:
       react: '>= 16.8'
       react-dom: '>= 16.8'
+
+  '@plausible-analytics/tracker@0.4.7':
+    resolution: {integrity: sha512-majmq1uion4uLo88Tr0eMCMfi7TY00okp3I0Vql9egFaAz6DYCW4bJaV3t5LB3BfcvW5exJpmqzROU0a1b6nAA==}
 
   '@portabletext/toolkit@3.0.3':
     resolution: {integrity: sha512-EI59/l4E0E5wCyWUzvW1FPKWfqDsbebCnCf9ZDHjXGH95X4EORlCtnPuA79PpKaHv0LTChORy55trRzW6tYnOQ==}
@@ -4960,6 +4969,8 @@ snapshots:
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
+
+  '@plausible-analytics/tracker@0.4.7': {}
 
   '@portabletext/toolkit@3.0.3':
     dependencies:

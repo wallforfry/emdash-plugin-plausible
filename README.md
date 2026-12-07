@@ -44,8 +44,11 @@ settings requires the `plugins:manage` permission.
 | Serve through the site | on | Embeds the tracker in the page and relays events through the site (see below). |
 | Track outbound links | on | Sends an `Outbound Link: Click` event for links to other sites. |
 | Track file downloads | on | Sends a `File Download` event for links to common file types. |
-| Track tagged events | off | Elements with a `plausible-event-name=…` class send a custom event when clicked. |
+| Track form submissions | off | Sends a `Form: Submission` event when a visitor submits a form. Plausible shows it once a goal of that name exists. |
 | Hash-based routing | off | Counts a page view each time the URL fragment changes. |
+
+Elements with a `plausible-event-name=…` class always send a custom event when clicked: the tracker
+has no option to turn this off.
 
 A change applies to the next page rendered. Invalid settings (a URL in the domain field, a host with
 a path) turn tracking off and are reported in the server log.
@@ -55,26 +58,19 @@ a path) turn tracking off and are reported in the server log.
 The plugin adds one `<script>` to the `<head>` of every public page, through EmDash's
 `page:fragments` hook. Admin pages are never tracked.
 
-With **Serve through the site** on:
+The script is Plausible's official tracker, [`@plausible-analytics/tracker`](https://www.npmjs.com/package/@plausible-analytics/tracker),
+bundled into the plugin at build time and written inline in the page. Its settings are `data-*`
+attributes on the same element, so the code is identical on every page and nothing is downloaded at
+render time. EmDash refuses to serve JavaScript from a plugin route, which is why the script is
+inline rather than served at its own URL.
 
-1. The server downloads the Plausible script matching the enabled options, such as
-   `https://plausible.io/js/script.file-downloads.outbound-links.js`, and keeps it for 24 hours in
-   the plugin's KV store.
-2. The script is written inline in the page, with `data-api` pointing to
-   `/_emdash/api/plugins/plausible/event`.
-3. That route forwards each event to `<host>/api/event` with the visitor's IP address and user
-   agent, which Plausible needs to count unique visitors. It refuses events for any domain other
-   than the configured one, so it cannot relay traffic for other sites.
+With **Serve through the site** on, the tracker sends events to `/_emdash/api/plugins/plausible/event`.
+That route forwards each event to `<host>/api/event` with the visitor's IP address and user agent,
+which Plausible needs to count unique visitors. It refuses events for any domain other than the
+configured one, so it cannot relay traffic for other sites. No request from the visitor's browser
+goes to the Plausible host, so blockers that filter that host let the events through.
 
-No request from the visitor's browser goes to the Plausible host, so blockers that filter that host
-let the events through. If the script cannot be downloaded, the plugin serves the last copy it has;
-with no copy at all, the page loads the script from the Plausible host directly.
-
-EmDash refuses to serve JavaScript from a plugin route, which is why the script is written inline
-rather than proxied at its own URL.
-
-With **Serve through the site** off, the page loads the script from the Plausible host and the
-events go there directly.
+With **Serve through the site** off, the tracker sends events to `<host>/api/event` directly.
 
 ### Visitor IP address behind a proxy
 
@@ -100,15 +96,15 @@ Cloudflare: Cloudflare replaces the forwarded address with the relaying server's
 
 ### Content Security Policy
 
-The inline script needs `script-src 'unsafe-inline'` (or a nonce the site adds itself) and the
-relay needs `connect-src 'self'`. A site with a stricter policy should turn **Serve through the
-site** off and allow the Plausible host in `script-src` and `connect-src`.
+The inline script needs `script-src 'unsafe-inline'`, or a nonce the site adds itself. Events need
+`connect-src 'self'` with the relay on, or the Plausible host in `connect-src` with it off.
 
 ## Limits
 
-- The plugin uses Plausible's script with named extensions (`script.<extension>.js`). Plausible Cloud
-  and Community Edition still serve it. The newer per-site script (`pa-….js`) and its form
-  submission tracking are not supported.
+- The tracker version is the one bundled in the plugin release: a fix in
+  `@plausible-analytics/tracker` reaches the site with the next plugin version.
+- Besides page views and the enabled events, the tracker sends `engagement` events (scroll depth and
+  time on page). Plausible Community Edition records them from version 3.0.
 - Editors browsing their own site are counted. To exclude a browser, open the site's console and run
   `localStorage.plausible_ignore = "true"`.
 - The plugin only sends data. Statistics stay in the Plausible dashboard.

@@ -3,9 +3,8 @@ import { definePlugin } from "emdash";
 
 import { name as PACKAGE, version as VERSION } from "../package.json";
 import { MAX_EVENT_BYTES, relayEvent } from "./relay.js";
-import { trackerScript } from "./script-cache.js";
 import { loadConfig, type PlausibleConfig, settingsSchema } from "./settings.js";
-import { EVENT_ROUTE, PLUGIN_ID, scriptUrl, trackerFragment } from "./tracker.js";
+import { EVENT_ROUTE, PLUGIN_ID, trackerFragment } from "./tracker.js";
 
 /** Add to `plugins: []` of the `emdash()` integration in `astro.config.mjs`. */
 export function plausiblePlugin(): PluginDescriptor {
@@ -25,9 +24,7 @@ async function readyConfig(ctx: PluginContext): Promise<PlausibleConfig | null> 
 
 const injectTracker: PageFragmentHandler = async (_event, ctx) => {
 	const config = await readyConfig(ctx);
-	if (!config) return null;
-	const inline = config.proxy ? await trackerScript(ctx, scriptUrl(config)) : null;
-	return trackerFragment(config, inline);
+	return config ? trackerFragment(config) : null;
 };
 
 const event: PluginRoute = {
@@ -48,7 +45,7 @@ export function createPlugin(): ResolvedPlugin {
 		displayName: "Plausible Analytics",
 		description: "Privacy-friendly audience measurement with Plausible, configured from the admin.",
 		version: VERSION,
-		// The Plausible host is a setting, so it cannot be listed in `allowedHosts`.
+		// The relay calls the Plausible host, a setting, so it cannot be listed in `allowedHosts`.
 		capabilities: ["hooks.page-fragments:register", "network:request:unrestricted"],
 		hooks: { "page:fragments": injectTracker },
 		routes: { [EVENT_ROUTE]: event },
@@ -57,4 +54,4 @@ export function createPlugin(): ResolvedPlugin {
 }
 
 export { configSchema, DEFAULT_HOST, type PlausibleConfig, settingsSchema } from "./settings.js";
-export { EVENT_PATH, scriptUrl } from "./tracker.js";
+export { EVENT_PATH } from "./tracker.js";

@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Track form submissions** setting: sends a `Form: Submission` event when a visitor submits a
+  form.
+
+### Changed
+
+- The tracker is Plausible's official `@plausible-analytics/tracker` 0.4.7, bundled into the plugin
+  and always written inline. The relay setting now only chooses where events go: the site's relay
+  or the Plausible host. The script is no longer downloaded from the Plausible host nor cached in
+  the plugin KV store.
+- Elements with a `plausible-event-name=…` class always send their custom event.
+- The tracker also sends `engagement` events (scroll depth, time on page), relayed like the others.
+
+### Removed
+
+- **Track tagged events** setting, now always on.
+- `scriptUrl` export.
+
 ## 0.1.0 (2026-12-07)
 
 ### Added

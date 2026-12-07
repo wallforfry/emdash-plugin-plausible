@@ -35,10 +35,10 @@ export const settingsSchema = {
 		label: "Track file downloads",
 		default: true,
 	},
-	taggedEvents: {
+	formSubmissions: {
 		type: "boolean",
-		label: "Track tagged events",
-		description: "Elements with a plausible-event-name=… class send a custom event when clicked.",
+		label: "Track form submissions",
+		description: "Send a Form: Submission event when a visitor submits a form.",
 		default: false,
 	},
 	hashRouting: {
@@ -76,7 +76,7 @@ export const configSchema = z.object({
 	proxy: z.boolean(),
 	outboundLinks: z.boolean(),
 	fileDownloads: z.boolean(),
-	taggedEvents: z.boolean(),
+	formSubmissions: z.boolean(),
 	hashRouting: z.boolean(),
 });
 

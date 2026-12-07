@@ -2,7 +2,7 @@ import type { PluginContext } from "emdash";
 import { describe, expect, it } from "vitest";
 
 import { createPlugin, EVENT_PATH, plausiblePlugin } from "../src/index.js";
-import { fakeHttp, fakeKv, fakeLog, fakeSettings, javascript } from "./fakes.js";
+import { fakeHttp, fakeKv, fakeLog, fakeSettings } from "./fakes.js";
 
 const PAGE = {
 	url: "https://example.com/",
@@ -16,23 +16,23 @@ const PAGE = {
 	image: null,
 };
 
-function context(settings: Readonly<Record<string, unknown>>, respond: () => Response | Error = () => javascript("track()")): PluginContext {
+function context(settings: Readonly<Record<string, unknown>>): PluginContext {
 	return {
 		plugin: { id: "plausible", version: "0.0.0" },
 		storage: {},
 		kv: fakeKv().kv,
 		settings: fakeSettings(settings),
-		http: fakeHttp(respond).http,
+		http: fakeHttp(() => new Error("the tracker is not fetched")).http,
 		log: fakeLog().log,
 		site: { name: "Example", url: "https://example.com", locale: "en" },
 		url: (path) => `https://example.com${path}`,
 	};
 }
 
-async function fragments(settings: Readonly<Record<string, unknown>>, respond?: () => Response | Error) {
+async function fragments(settings: Readonly<Record<string, unknown>>) {
 	const hook = createPlugin().hooks["page:fragments"];
 	if (!hook) throw new Error("page:fragments is not registered");
-	return hook.handler({ page: PAGE }, context(settings, respond));
+	return hook.handler({ page: PAGE }, context(settings));
 }
 
 describe("page:fragments", () => {
@@ -44,23 +44,18 @@ describe("page:fragments", () => {
 		expect(await fragments({ domain: "not a domain" })).toBeNull();
 	});
 
-	it("embeds the tracker by default", async () => {
+	it("embeds the tracker and points events at the relay by default", async () => {
 		expect(await fragments({ domain: "example.com" })).toMatchObject({
 			kind: "inline-script",
-			code: "track()",
-			attributes: { "data-domain": "example.com", "data-api": EVENT_PATH },
+			attributes: { "data-domain": "example.com", "data-api": EVENT_PATH, "data-form-submissions": "false" },
 		});
 	});
 
-	it("falls back to the external script when the download fails", async () => {
-		expect(await fragments({ domain: "example.com" }, () => new Error("offline"))).toMatchObject({
-			kind: "external-script",
-			src: "https://plausible.io/js/script.file-downloads.outbound-links.js",
+	it("sends events to the Plausible host when the relay is off", async () => {
+		expect(await fragments({ domain: "example.com", proxy: false, formSubmissions: true })).toMatchObject({
+			kind: "inline-script",
+			attributes: { "data-api": "https://plausible.io/api/event", "data-form-submissions": "true" },
 		});
-	});
-
-	it("loads the script from Plausible when the relay is off", async () => {
-		expect(await fragments({ domain: "example.com", proxy: false })).toMatchObject({ kind: "external-script" });
 	});
 });
 
@@ -94,7 +89,7 @@ describe("plugin declaration", () => {
 			"proxy",
 			"outboundLinks",
 			"fileDownloads",
-			"taggedEvents",
+			"formSubmissions",
 			"hashRouting",
 		]);
 	});
