@@ -83,9 +83,11 @@ describe("plugin declaration", () => {
 		]);
 	});
 
-	it("exposes the relay as the only route, public and raw", () => {
+	it("exposes the relay publicly and the admin route to readers only", () => {
 		const { routes } = createPlugin();
-		expect(Object.keys(routes)).toEqual(["event"]);
+		expect(Object.keys(routes)).toEqual(["event", "admin"]);
+		expect(routes.admin).toMatchObject({ methods: ["POST"], permission: "plugins:read" });
+		expect(routes.admin?.public).toBeUndefined();
 		expect(routes.event).toMatchObject({ methods: ["POST"], public: true, response: "raw", request: { body: "text" } });
 	});
 
@@ -99,6 +101,20 @@ describe("plugin declaration", () => {
 			"fileExtensions",
 			"formSubmissions",
 			"hashRouting",
+			"apiKey",
 		]);
+	});
+});
+
+describe("admin surfaces", () => {
+	it("declares the Audience page and the dashboard widget", () => {
+		const { admin } = createPlugin();
+		expect(admin.pages).toEqual([{ path: "/", label: "Audience", icon: "chart-line" }]);
+		expect(admin.widgets).toEqual([{ id: "audience", title: "Audience", size: "half" }]);
+		expect(admin.entry).toBeUndefined();
+	});
+
+	it("keeps the API key write-only in the settings form", () => {
+		expect(createPlugin().admin.settingsSchema?.apiKey?.type).toBe("secret");
 	});
 });

@@ -13,6 +13,7 @@ const CONFIG: PlausibleConfig = {
 	fileExtensions: [],
 	formSubmissions: true,
 	hashRouting: false,
+	apiKey: null,
 };
 
 const EVENT = JSON.stringify({ n: "pageview", u: "https://example.com/", d: "example.com", r: null });

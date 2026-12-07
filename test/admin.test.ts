@@ -1,0 +1,140 @@
+import type { Block } from "@emdash-cms/blocks";
+import type { PluginContext } from "emdash";
+import { describe, expect, it } from "vitest";
+
+import { breakdownTabs, dashboardLink } from "../src/admin/blocks.js";
+import { change, count, duration, percent } from "../src/admin/format.js";
+import { audience } from "../src/admin/route.js";
+import { fakeKv, fakeLog, fakeSettings } from "./fakes.js";
+
+const NOW = Date.parse("2026-12-07T15:30:00Z");
+const READY = { domain: "example.com", apiKey: "key-123" };
+
+interface Setup {
+	readonly settings?: Readonly<Record<string, unknown>>;
+	readonly status?: number;
+	readonly http?: boolean;
+}
+
+function context({ settings = READY, status = 200, http = true }: Setup = {}) {
+	const queries: unknown[] = [];
+	const log = fakeLog();
+	const ctx: PluginContext = {
+		plugin: { id: "plausible", version: "0.0.0" },
+		storage: {},
+		kv: fakeKv().kv,
+		settings: fakeSettings(settings),
+		log: log.log,
+		site: { name: "Example", url: "https://example.com", locale: "en" },
+		url: (path) => `https://example.com${path}`,
+		...(http && {
+			http: {
+				fetch: (_url: string, init?: RequestInit) => {
+					queries.push(typeof init?.body === "string" ? JSON.parse(init.body) : null);
+					const body = status === 200 ? { results: [{ dimensions: ["2026-12-01"], metrics: [10, 20, 30, 40] }] } : { error: "no" };
+					return Promise.resolve(new Response(JSON.stringify(body), { status }));
+				},
+			},
+		}),
+	};
+	return { ctx, queries, entries: log.entries };
+}
+
+function types(blocks: readonly Block[]): string[] {
+	return blocks.map((block) => block.type);
+}
+
+describe("audience route", () => {
+	it("renders the full page on load", async () => {
+		const { ctx, queries } = context();
+		const response = await audience({ type: "page_load", page: "/" }, ctx, NOW);
+		expect(types(response.blocks)).toEqual(["header", "actions", "stats", "chart", "tab", "actions"]);
+		expect(queries).toHaveLength(6);
+		expect(queries[0]).toMatchObject({ site_id: "example.com", date_range: ["2026-11-08", "2026-12-07"] });
+	});
+
+	it("renders the compact widget over 7 days", async () => {
+		const { ctx, queries } = context();
+		const response = await audience({ type: "page_load", page: "widget:audience" }, ctx, NOW);
+		expect(types(response.blocks)).toEqual(["stats", "chart", "context"]);
+		expect(queries[0]).toMatchObject({ date_range: ["2026-12-01", "2026-12-07"] });
+	});
+
+	it("switches period from the picker", async () => {
+		const { ctx, queries } = context();
+		const response = await audience({ type: "block_action", action_id: "period", value: "12mo", page: "/" }, ctx, NOW);
+		expect(response.blocks[1]).toMatchObject({ elements: [{ initial_value: "12mo" }] });
+		expect(queries[0]).toMatchObject({ date_range: ["2026-01-01", "2026-12-07"] });
+	});
+
+	it("ignores an unknown period", async () => {
+		const { ctx } = context();
+		const response = await audience({ type: "block_action", action_id: "period", value: "all", page: "/" }, ctx, NOW);
+		expect(response.blocks[1]).toMatchObject({ elements: [{ initial_value: "30d" }] });
+	});
+
+	it.each([
+		["no domain", { apiKey: "key" }, "set the site domain"],
+		["no API key", { domain: "example.com" }, "add a stats api key"],
+		["invalid settings", { domain: "not a domain", apiKey: "key" }, "invalid"],
+	])("explains the setup with %s", async (_label, settings, text) => {
+		const { ctx, queries } = context({ settings });
+		const response = await audience({ type: "page_load", page: "/" }, ctx, NOW);
+		expect(types(response.blocks)).toEqual(["empty"]);
+		expect(JSON.stringify(response.blocks).toLowerCase()).toContain(text);
+		expect(queries).toEqual([]);
+	});
+
+	it("shows Plausible's refusal as a banner", async () => {
+		const { ctx, entries } = context({ status: 401 });
+		const response = await audience({ type: "page_load", page: "/" }, ctx, NOW);
+		expect(response.blocks).toEqual([expect.objectContaining({ type: "banner", variant: "error" })]);
+		expect(JSON.stringify(response.blocks)).toContain("Stats API key");
+		expect(entries.map((entry) => entry.level)).toEqual(["warn"]);
+	});
+
+	it("reports a missing network capability", async () => {
+		const { ctx } = context({ http: false });
+		const response = await audience({ type: "page_load", page: "/" }, ctx, NOW);
+		expect(types(response.blocks)).toEqual(["banner"]);
+	});
+
+	it("answers an unreadable interaction with no blocks", async () => {
+		const { ctx, queries } = context();
+		expect(await audience({ type: "unknown" }, ctx, NOW)).toEqual({ blocks: [] });
+		expect(queries).toEqual([]);
+	});
+});
+
+describe("blocks", () => {
+	it("names the visits Plausible could not attribute", () => {
+		const row = { visitors: 3, pageviews: 4 };
+		const tabs = breakdownTabs({ pages: [], sources: [], countries: [{ label: "", ...row }, { label: "France", ...row }] });
+		expect(tabs).toMatchObject({
+			panels: [{}, {}, { blocks: [{ rows: [{ label: "Unknown" }, { label: "France" }] }] }],
+		});
+	});
+
+	it("links to the site's dashboard in Plausible", () => {
+		expect(dashboardLink("https://plausible.io", "example.com")).toMatchObject({
+			type: "actions",
+			elements: [{ type: "link", target: { kind: "external", url: "https://plausible.io/example.com" } }],
+		});
+	});
+});
+
+describe("formatting", () => {
+	it("formats counts, durations and rates", () => {
+		expect([count(950), count(12_400), count(3_200_000)]).toEqual(["950", "12.4K", "3.2M"]);
+		expect([duration(42), duration(125.4), duration(0)]).toEqual(["42s", "2m 5s", "0s"]);
+		expect(percent(41.6)).toBe("42%");
+	});
+
+	it("describes the change from the previous period", () => {
+		expect(change(120, 100)).toEqual({ description: "+20% vs previous period", trend: "up" });
+		expect(change(80, 100)).toEqual({ description: "-20% vs previous period", trend: "down" });
+		expect(change(100, 100)).toEqual({ description: "0% vs previous period", trend: "neutral" });
+		expect(change(5, 0)).toEqual({ description: "new", trend: "up" });
+		expect(change(0, 0)).toEqual({ trend: "neutral" });
+	});
+});

@@ -1,0 +1,127 @@
+import type { Block } from "@emdash-cms/blocks";
+
+import type { StatsErrorKind } from "../stats/client.js";
+import { type Period, PERIOD_LABELS, PERIODS } from "../stats/period.js";
+import type { Breakdown, BreakdownRow, Point, Summary } from "../stats/reports.js";
+import { change, count, duration, percent } from "./format.js";
+
+export const PERIOD_ACTION = "period";
+
+const VISITORS_COLOR = "#5850EC";
+const PAGEVIEWS_COLOR = "#A5B4FC";
+
+export function statsBlock(summary: Summary): Block {
+	const { current, previous } = summary;
+	return {
+		type: "stats",
+		items: [
+			{ label: "Unique visitors", value: count(current.visitors), ...change(current.visitors, previous.visitors) },
+			{ label: "Pageviews", value: count(current.pageviews), ...change(current.pageviews, previous.pageviews) },
+			{ label: "Bounce rate", value: percent(current.bounceRate), ...change(current.bounceRate, previous.bounceRate) },
+			{
+				label: "Visit duration",
+				value: duration(current.visitDuration),
+				...change(current.visitDuration, previous.visitDuration),
+			},
+		],
+	};
+}
+
+export function chartBlock(points: readonly Point[], height: number): Block {
+	return {
+		type: "chart",
+		config: {
+			chart_type: "timeseries",
+			style: "line",
+			gradient: true,
+			height,
+			series: [
+				{ name: "Visitors", color: VISITORS_COLOR, data: points.map((point) => [point.time, point.visitors]) },
+				{ name: "Pageviews", color: PAGEVIEWS_COLOR, data: points.map((point) => [point.time, point.pageviews]) },
+			],
+		},
+	};
+}
+
+export function periodPicker(period: Period): Block {
+	return {
+		type: "actions",
+		elements: [
+			{
+				type: "select",
+				action_id: PERIOD_ACTION,
+				label: "Period",
+				initial_value: period,
+				options: PERIODS.map((value) => ({ value, label: PERIOD_LABELS[value] })),
+			},
+		],
+	};
+}
+
+/** Plausible reports visits it could not attribute, such as an unlocated IP, under an empty name. */
+const UNKNOWN_LABEL = "Unknown";
+
+const BREAKDOWN_TITLES: Readonly<Record<Breakdown, { readonly tab: string; readonly column: string }>> = {
+	pages: { tab: "Top pages", column: "Page" },
+	sources: { tab: "Sources", column: "Source" },
+	countries: { tab: "Countries", column: "Country" },
+};
+
+function breakdownTable(kind: Breakdown, rows: readonly BreakdownRow[]): Block {
+	return {
+		type: "table",
+		block_id: kind,
+		page_action_id: `${kind}_page`,
+		columns: [
+			{ key: "label", label: BREAKDOWN_TITLES[kind].column, format: kind === "pages" ? "code" : "text" },
+			{ key: "visitors", label: "Visitors", format: "number" },
+			{ key: "pageviews", label: "Pageviews", format: "number" },
+		],
+		rows: rows.map((row) => ({ label: row.label === "" ? UNKNOWN_LABEL : row.label, visitors: row.visitors, pageviews: row.pageviews })),
+		empty_text: "No visits in this period.",
+	};
+}
+
+export function breakdownTabs(breakdowns: Readonly<Record<Breakdown, readonly BreakdownRow[]>>): Block {
+	const kinds: readonly Breakdown[] = ["pages", "sources", "countries"];
+	return {
+		type: "tab",
+		panels: kinds.map((kind) => ({ label: BREAKDOWN_TITLES[kind].tab, blocks: [breakdownTable(kind, breakdowns[kind])] })),
+	};
+}
+
+export function dashboardLink(host: string, siteId: string): Block {
+	return {
+		type: "actions",
+		elements: [
+			{
+				type: "link",
+				label: "Open the full dashboard in Plausible",
+				target: { kind: "external", url: `${host}/${encodeURIComponent(siteId)}` },
+			},
+		],
+	};
+}
+
+const ERROR_MESSAGES: Readonly<Record<StatsErrorKind, string>> = {
+	unauthorized: "Plausible refused the Stats API key. Check that it is a Stats API key of the team that owns the site.",
+	not_found: "Plausible does not know this site. Check the site domain in the plugin settings.",
+	rate_limited: "Plausible's request limit is reached. The figures come back within the hour.",
+	rejected: "Plausible rejected the query.",
+	unavailable: "Plausible cannot be reached right now.",
+	blocked_host:
+		"EmDash refuses requests to local and private addresses. Set a Plausible host that resolves to a public address.",
+};
+
+export function errorBanner(kind: StatsErrorKind): Block {
+	return { type: "banner", variant: "error", title: "Statistics unavailable", description: ERROR_MESSAGES[kind] };
+}
+
+export function setupNotice(missing: "domain" | "apiKey" | "invalid"): Block {
+	const description = {
+		domain: "Set the site domain in the plugin settings (Plugins, gear icon on Plausible Analytics).",
+		apiKey: "Add a Stats API key in the plugin settings to show the audience here. Tracking works without it.",
+		invalid: "The plugin settings are invalid. Open them from Plugins, gear icon on Plausible Analytics.",
+	}[missing];
+	return { type: "empty", title: "Plausible is not connected", description };
+}

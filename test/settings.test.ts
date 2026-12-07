@@ -20,6 +20,7 @@ describe("loadConfig", () => {
 				fileExtensions: [],
 				formSubmissions: false,
 				hashRouting: false,
+				apiKey: null,
 			},
 		});
 	});

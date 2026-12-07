@@ -54,6 +54,12 @@ export const settingsSchema = {
 		description: "Count a page view each time the part of the URL after # changes.",
 		default: false,
 	},
+	apiKey: {
+		type: "secret",
+		label: "Stats API key",
+		description:
+			"Optional. A Plausible key of type Stats API, to show the audience in the admin. Create it in Plausible under Settings, API Keys.",
+	},
 } as const satisfies Record<string, SettingField>;
 
 type SettingKey = keyof typeof settingsSchema;
@@ -94,9 +100,21 @@ export const configSchema = z.object({
 	fileExtensions: fileExtensionsSchema,
 	formSubmissions: z.boolean(),
 	hashRouting: z.boolean(),
+	apiKey: z
+		.string()
+		.nullish()
+		.transform((value) => {
+			const key = value?.trim() ?? "";
+			return key === "" ? null : key;
+		}),
 });
 
 export type PlausibleConfig = z.output<typeof configSchema>;
+
+/** Plausible identifies a site by its first domain when several are tracked together. */
+export function statsSiteId(config: PlausibleConfig): string {
+	return config.domain.split(",")[0] ?? config.domain;
+}
 
 export type ConfigResult =
 	| { readonly status: "disabled" }

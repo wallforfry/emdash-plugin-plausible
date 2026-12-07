@@ -13,6 +13,7 @@ const BASE: PlausibleConfig = {
 	fileExtensions: [],
 	formSubmissions: false,
 	hashRouting: false,
+	apiKey: null,
 };
 
 describe("eventEndpoint", () => {

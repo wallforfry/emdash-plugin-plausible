@@ -16,6 +16,7 @@ const CONFIG: PlausibleConfig = {
 	fileExtensions: [],
 	formSubmissions: true,
 	hashRouting: false,
+	apiKey: null,
 };
 
 /**
