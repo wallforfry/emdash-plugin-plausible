@@ -58,6 +58,15 @@ async function writeEntry(source: CachedStats, key: string, entry: z.infer<typeo
 	}
 }
 
+/**
+ * Ties an entry to the key that fetched it, so a new key is asked at once.
+ * The key is random, so its SHA-256 digest tells nothing about it.
+ */
+async function keyDigest(apiKey: string): Promise<string> {
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(apiKey));
+	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function isTransient(error: unknown): boolean {
 	return error instanceof StatsError && TRANSIENT_KINDS.includes(error.kind);
 }
@@ -70,14 +79,14 @@ interface Slot<T> {
 }
 
 /**
- * One KV entry per slot, replaced when the request or the Plausible host
- * changes, so the store does not grow with each new day. A transient failure
+ * One KV entry per slot, replaced when the request, the Plausible host or
+ * the API key changes, so the store does not grow with each new day. A transient failure
  * serves the expired value of the same request, up to `MAX_STALE_MS` old,
  * rather than an error.
  */
 async function cached<T>(source: CachedStats, { name, request, schema, fetch }: Slot<T>): Promise<T> {
 	const key = `stats:${name}`;
-	const identity = JSON.stringify({ host: source.api.host, request });
+	const identity = JSON.stringify({ host: source.api.host, key: await keyDigest(source.api.apiKey), request });
 	const entry = await readEntry(source, key, identity, schema);
 	if (entry && source.now - entry.fetchedAt < STATS_TTL_MS) return entry.value;
 

@@ -148,6 +148,14 @@ describe("cachedQuery", () => {
 		expect(other.calls).toHaveLength(1);
 	});
 
+	it("asks again when the API key changed", async () => {
+		const { kv } = fakeKv();
+		await cachedQuery({ kv, log, api: api(() => json(ROWS)).api, now: NOW }, "slot", QUERY);
+		const other = api(() => json(ROWS));
+		await cachedQuery({ kv, log, api: { ...other.api, apiKey: "key-456" }, now: NOW + 1 }, "slot", QUERY);
+		expect(other.calls).toHaveLength(1);
+	});
+
 	it("keeps the API key out of the store", async () => {
 		const { kv, store } = fakeKv();
 		await cachedQuery({ kv, log, api: api(() => json(ROWS)).api, now: NOW }, "slot", QUERY);
