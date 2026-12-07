@@ -17,7 +17,13 @@ export function statsBlock(summary: Summary): Block {
 		items: [
 			{ label: "Unique visitors", value: count(current.visitors), ...change(current.visitors, previous.visitors) },
 			{ label: "Pageviews", value: count(current.pageviews), ...change(current.pageviews, previous.pageviews) },
-			{ label: "Bounce rate", value: percent(current.bounceRate), ...change(current.bounceRate, previous.bounceRate) },
+			{
+				label: "Bounce rate",
+				value: percent(current.bounceRate),
+				...change(current.bounceRate, previous.bounceRate),
+				// The stats block shows a rise in green; a higher bounce rate is no improvement.
+				trend: "neutral",
+			},
 			{
 				label: "Visit duration",
 				value: duration(current.visitDuration),
@@ -113,8 +119,10 @@ const ERROR_MESSAGES: Readonly<Record<StatsErrorKind, string>> = {
 		"EmDash refuses requests to local and private addresses. Set a Plausible host that resolves to a public address.",
 };
 
-export function errorBanner(kind: StatsErrorKind): Block {
-	return { type: "banner", variant: "error", title: "Statistics unavailable", description: ERROR_MESSAGES[kind] };
+/** Only a rejected query carries Plausible's own reason, such as a plan without Stats API access. */
+export function errorBanner(kind: StatsErrorKind, detail?: string): Block {
+	const description = kind === "rejected" && detail ? `${ERROR_MESSAGES[kind]} ${detail}` : ERROR_MESSAGES[kind];
+	return { type: "banner", variant: "error", title: "Statistics unavailable", description };
 }
 
 export function setupNotice(missing: "domain" | "apiKey" | "unreadableKey" | "invalid"): Block {

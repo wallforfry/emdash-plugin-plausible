@@ -105,6 +105,6 @@ export async function audience(input: unknown, ctx: PluginContext, now: number):
 	} catch (error) {
 		if (!(error instanceof StatsError)) throw error;
 		ctx.log.warn("Plausible Stats API query failed", { kind: error.kind, error: error.message });
-		return { blocks: [errorBanner(error.kind)] };
+		return { blocks: [errorBanner(error.kind, error.message)] };
 	}
 }

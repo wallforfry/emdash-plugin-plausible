@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { STATS_TTL_MS, cachedQuery } from "../src/stats/cache.js";
+import { SITE_TODAY_MAX_STALE_MS, STATS_TTL_MS, cachedQuery, cachedSiteToday } from "../src/stats/cache.js";
 import { querySiteToday, queryStats, type StatsQuery } from "../src/stats/client.js";
 import { breakdown, summary, timeseries } from "../src/stats/reports.js";
 import { fakeHttp, fakeKv, fakeLog } from "./fakes.js";
@@ -62,6 +62,17 @@ describe("queryStats", () => {
 		const { api: stats } = api(() => refusal);
 		await expect(queryStats(stats, QUERY)).rejects.toMatchObject({ kind: "blocked_host" });
 	});
+
+	it.each(["Could not resolve hostname: DoH lookup failed", "Hostname resolved to no addresses"])(
+		"reports a DNS failure the SSRF guard wraps as unavailable (%s)",
+		async (message) => {
+			const failure = new Error('Plugin "plausible": blocked fetch to "stats.example.org"', {
+				cause: Object.assign(new Error(message), { code: "SSRF_BLOCKED" }),
+			});
+			const { api: stats } = api(() => failure);
+			await expect(queryStats(stats, QUERY)).rejects.toMatchObject({ kind: "unavailable" });
+		},
+	);
 
 	it("reads today in the site's time zone from the resolved query", async () => {
 		const { api: stats, calls } = api(() => json({ results: [], query: { date_range: ["2026-12-08T00:00:00+09:00", "2026-12-08T23:59:59+09:00"] } }));
@@ -135,6 +146,37 @@ describe("cachedQuery", () => {
 		await cachedQuery({ kv, log, api: api(() => json(ROWS)).api, now: NOW }, "slot", QUERY);
 		const { apiKey } = api(() => json(ROWS)).api;
 		expect(JSON.stringify([...store])).not.toContain(apiKey);
+	});
+
+	describe("site today", () => {
+		const resolved = (day: string) => json({ results: [], query: { date_range: [`${day}T00:00:00+01:00`, `${day}T23:59:59+01:00`] } });
+
+		it("serves a past answer during an outage of under an hour", async () => {
+			const { kv } = fakeKv();
+			await cachedSiteToday({ kv, log, api: api(() => resolved("2026-12-07")).api, now: NOW }, "example.com");
+			const down = api(() => json({ error: "down" }, 503)).api;
+			expect(await cachedSiteToday({ kv, log, api: down, now: NOW + SITE_TODAY_MAX_STALE_MS - 1 }, "example.com")).toBe("2026-12-07");
+		});
+
+		it("gives up on a past answer an hour old", async () => {
+			const { kv } = fakeKv();
+			await cachedSiteToday({ kv, log, api: api(() => resolved("2026-12-07")).api, now: NOW }, "example.com");
+			const down = api(() => json({ error: "down" }, 503)).api;
+			await expect(cachedSiteToday({ kv, log, api: down, now: NOW + SITE_TODAY_MAX_STALE_MS }, "example.com")).rejects.toMatchObject({
+				kind: "unavailable",
+			});
+		});
+
+		it("asks again over a malformed stored date", async () => {
+			const { kv, store } = fakeKv();
+			await cachedSiteToday({ kv, log, api: api(() => resolved("2026-12-07")).api, now: NOW }, "example.com");
+			store.forEach((entry, key) => {
+				if (typeof entry === "object" && entry !== null) store.set(key, { ...entry, value: "yesterday" });
+			});
+			const fresh = api(() => resolved("2026-12-07"));
+			expect(await cachedSiteToday({ kv, log, api: fresh.api, now: NOW + 1 }, "example.com")).toBe("2026-12-07");
+			expect(fresh.calls).toHaveLength(1);
+		});
 	});
 
 	it("queries Plausible when the store cannot be read or written", async () => {

@@ -3,7 +3,7 @@ import { validateBlockResponse } from "@emdash-cms/blocks/server";
 import type { PluginContext } from "emdash";
 import { describe, expect, it } from "vitest";
 
-import { breakdownTabs, dashboardLink } from "../src/admin/blocks.js";
+import { breakdownTabs, dashboardLink, statsBlock } from "../src/admin/blocks.js";
 import { change, count, duration, percent } from "../src/admin/format.js";
 import { audience } from "../src/admin/route.js";
 import { fakeKv, fakeLog, fakeSettings } from "./fakes.js";
@@ -120,6 +120,12 @@ describe("audience route", () => {
 		expect(entries.map((entry) => entry.level)).toEqual(["warn"]);
 	});
 
+	it("shows Plausible's reason for a rejected query", async () => {
+		const { ctx } = context({ status: 402 });
+		const response = await audience({ type: "page_load", page: "/" }, ctx, NOW);
+		expect(JSON.stringify(response.blocks)).toContain("Plausible rejected the query. no");
+	});
+
 	it("shows Plausible's refusal as a banner", async () => {
 		const { ctx, entries } = context({ status: 401 });
 		const response = await audience({ type: "page_load", page: "/" }, ctx, NOW);
@@ -148,6 +154,12 @@ describe("blocks", () => {
 		expect(tabs).toMatchObject({
 			panels: [{}, {}, { blocks: [{ rows: [{ label: "Unknown" }, { label: "France" }] }] }],
 		});
+	});
+
+	it("leaves a rising bounce rate uncoloured", () => {
+		const totals = { visitors: 10, pageviews: 20, bounceRate: 60, visitDuration: 30 };
+		const block = statsBlock({ current: totals, previous: { ...totals, bounceRate: 50 } });
+		expect(block).toMatchObject({ items: [{}, {}, { label: "Bounce rate", description: "+20% vs previous period", trend: "neutral" }, {}] });
 	});
 
 	it("links to the site's dashboard in Plausible", () => {

@@ -54,10 +54,19 @@ function kindOf(status: number): StatsErrorKind {
 }
 
 /** EmDash wraps the SSRF guard's refusal of a local or private host; its cause keeps the code. */
-const ssrfRefusalSchema = z.object({ cause: z.object({ code: z.literal("SSRF_BLOCKED") }) });
+const ssrfRefusalSchema = z.object({ cause: z.object({ code: z.literal("SSRF_BLOCKED"), message: z.string() }) });
+
+/**
+ * The SSRF guard also reports a failed DNS lookup as `SSRF_BLOCKED`
+ * (emdash 1.7.1, `security/ssrf.ts`); only its message tells a resolver
+ * outage or an unknown name, which a retry may clear, from a refused address.
+ */
+const RESOLUTION_FAILURE = /^(Could not resolve hostname|Hostname resolved to no addresses)/;
 
 function fetchFailureKind(error: unknown): StatsErrorKind {
-	return ssrfRefusalSchema.safeParse(error).success ? "blocked_host" : "unavailable";
+	const refusal = ssrfRefusalSchema.safeParse(error);
+	if (!refusal.success || RESOLUTION_FAILURE.test(refusal.data.cause.message)) return "unavailable";
+	return "blocked_host";
 }
 
 async function errorDetail(response: Response): Promise<string> {
@@ -96,6 +105,8 @@ export async function queryStats(api: StatsApi, query: StatsQuery): Promise<read
 }
 
 /** Today's date (YYYY-MM-DD) in the site's time zone, which only Plausible knows. */
+export const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
 export async function querySiteToday(api: StatsApi, siteId: string): Promise<string> {
 	const resolved = await postQuery(api, { site_id: siteId, metrics: ["visitors"], date_range: "day" }, resolvedDaySchema);
 	return resolved.query.date_range[0].slice(0, 10);
