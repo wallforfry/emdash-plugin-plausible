@@ -90,6 +90,7 @@ export async function audience(input: unknown, ctx: PluginContext, now: number):
 
 	const source: ReportSource = {
 		kv: ctx.kv,
+		log: ctx.log,
 		api: { http: ctx.http, host: config.host, apiKey: statsKey.key },
 		now,
 		siteId: statsSiteId(config),

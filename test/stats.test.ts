@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { STATS_TTL_MS, cachedQuery } from "../src/stats/cache.js";
 import { queryStats, type StatsQuery } from "../src/stats/client.js";
 import { breakdown, summary, timeseries } from "../src/stats/reports.js";
-import { fakeHttp, fakeKv } from "./fakes.js";
+import { fakeHttp, fakeKv, fakeLog } from "./fakes.js";
 
 const NOW = Date.parse("2026-12-07T15:30:00Z");
 const QUERY: StatsQuery = { site_id: "example.com", date_range: ["2026-12-01", "2026-12-07"], metrics: ["visitors"] };
@@ -71,37 +71,75 @@ describe("queryStats", () => {
 
 describe("cachedQuery", () => {
 	const ROWS = { results: [{ dimensions: [], metrics: [42] }] };
+	const { log } = fakeLog();
 
 	it("serves a fresh entry without asking Plausible", async () => {
 		const { kv } = fakeKv();
 		const { api: stats, calls } = api(() => json(ROWS));
-		await cachedQuery({ kv, api: stats, now: NOW }, "slot", QUERY);
-		await cachedQuery({ kv, api: stats, now: NOW + STATS_TTL_MS - 1 }, "slot", QUERY);
+		await cachedQuery({ kv, log, api: stats, now: NOW }, "slot", QUERY);
+		await cachedQuery({ kv, log, api: stats, now: NOW + STATS_TTL_MS - 1 }, "slot", QUERY);
 		expect(calls).toHaveLength(1);
 	});
 
 	it("asks again when the entry expired or the query changed", async () => {
 		const { kv, store } = fakeKv();
 		const { api: stats, calls } = api(() => json(ROWS));
-		await cachedQuery({ kv, api: stats, now: NOW }, "slot", QUERY);
-		await cachedQuery({ kv, api: stats, now: NOW + STATS_TTL_MS }, "slot", QUERY);
-		await cachedQuery({ kv, api: stats, now: NOW + STATS_TTL_MS }, "slot", { ...QUERY, date_range: ["2026-12-02", "2026-12-08"] });
+		await cachedQuery({ kv, log, api: stats, now: NOW }, "slot", QUERY);
+		await cachedQuery({ kv, log, api: stats, now: NOW + STATS_TTL_MS }, "slot", QUERY);
+		await cachedQuery({ kv, log, api: stats, now: NOW + STATS_TTL_MS }, "slot", { ...QUERY, date_range: ["2026-12-02", "2026-12-08"] });
 		expect(calls).toHaveLength(3);
 		expect([...store.keys()]).toEqual(["stats:slot"]);
 	});
 
-	it("serves expired rows when the refresh fails", async () => {
+	it.each([503, 429])("serves expired rows when the refresh fails with HTTP %i", async (status) => {
 		const { kv } = fakeKv();
 		const ok = api(() => json(ROWS));
-		await cachedQuery({ kv, api: ok.api, now: NOW }, "slot", QUERY);
-		const down = api(() => json({ error: "down" }, 503));
-		expect(await cachedQuery({ kv, api: down.api, now: NOW + STATS_TTL_MS }, "slot", QUERY)).toEqual(ROWS.results);
+		await cachedQuery({ kv, log, api: ok.api, now: NOW }, "slot", QUERY);
+		const down = api(() => json({ error: "down" }, status));
+		expect(await cachedQuery({ kv, log, api: down.api, now: NOW + STATS_TTL_MS }, "slot", QUERY)).toEqual(ROWS.results);
+	});
+
+	it.each([
+		[401, "unauthorized"],
+		[404, "not_found"],
+		[400, "rejected"],
+	])("passes HTTP %i on over expired rows", async (status, kind) => {
+		const { kv } = fakeKv();
+		await cachedQuery({ kv, log, api: api(() => json(ROWS)).api, now: NOW }, "slot", QUERY);
+		const refused = api(() => json({ error: "no" }, status));
+		await expect(cachedQuery({ kv, log, api: refused.api, now: NOW + STATS_TTL_MS }, "slot", QUERY)).rejects.toMatchObject({ kind });
+	});
+
+	it("asks again when the Plausible host changed", async () => {
+		const { kv } = fakeKv();
+		const first = api(() => json(ROWS));
+		await cachedQuery({ kv, log, api: first.api, now: NOW }, "slot", QUERY);
+		const other = api(() => json(ROWS));
+		await cachedQuery({ kv, log, api: { ...other.api, host: "https://plausible.example.net" }, now: NOW + 1 }, "slot", QUERY);
+		expect(other.calls).toHaveLength(1);
+	});
+
+	it("keeps the API key out of the store", async () => {
+		const { kv, store } = fakeKv();
+		await cachedQuery({ kv, log, api: api(() => json(ROWS)).api, now: NOW }, "slot", QUERY);
+		const { apiKey } = api(() => json(ROWS)).api;
+		expect(JSON.stringify([...store])).not.toContain(apiKey);
+	});
+
+	it("queries Plausible when the store cannot be read or written", async () => {
+		const { kv } = fakeKv();
+		const logged = fakeLog();
+		const broken = { ...kv, get: () => Promise.reject(new Error("kv down")), set: () => Promise.reject(new Error("kv down")) };
+		const { api: stats, calls } = api(() => json(ROWS));
+		expect(await cachedQuery({ kv: broken, log: logged.log, api: stats, now: NOW }, "slot", QUERY)).toEqual(ROWS.results);
+		expect(calls).toHaveLength(1);
+		expect(logged.entries.map((entry) => entry.level)).toEqual(["warn", "warn"]);
 	});
 
 	it("passes the error on with nothing cached", async () => {
 		const { kv } = fakeKv();
 		const { api: stats } = api(() => json({ error: "bad key" }, 401));
-		await expect(cachedQuery({ kv, api: stats, now: NOW }, "slot", QUERY)).rejects.toMatchObject({ kind: "unauthorized" });
+		await expect(cachedQuery({ kv, log, api: stats, now: NOW }, "slot", QUERY)).rejects.toMatchObject({ kind: "unauthorized" });
 	});
 });
 
@@ -116,7 +154,7 @@ describe("reports", () => {
 		};
 		return {
 			calls: fake.calls,
-			source: { kv: fakeKv().kv, api: { http, host: "https://plausible.io", apiKey: "k" }, now: NOW, siteId: "example.com" },
+			source: { kv: fakeKv().kv, log: fakeLog().log, api: { http, host: "https://plausible.io", apiKey: "k" }, now: NOW, siteId: "example.com" },
 		};
 	}
 
