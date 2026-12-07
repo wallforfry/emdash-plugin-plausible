@@ -32,10 +32,17 @@ function text(status: number, value: string): PluginResponse {
 	});
 }
 
-function eventDomain(body: string): string | null {
+interface ParsedEvent {
+	readonly domain: string;
+	/** Re-serialized, so Plausible reads the very `d` the relay checked, even if the body repeats the key. */
+	readonly body: string;
+}
+
+function parseEvent(body: string): ParsedEvent | null {
 	try {
-		const parsed = eventSchema.safeParse(JSON.parse(body));
-		return parsed.success ? parsed.data.d : null;
+		const value: unknown = JSON.parse(body);
+		const parsed = eventSchema.safeParse(value);
+		return parsed.success ? { domain: parsed.data.d, body: JSON.stringify(value) } : null;
 	} catch {
 		return null;
 	}
@@ -49,7 +56,8 @@ function eventDomain(body: string): string | null {
 export async function relayEvent(request: RelayRequest, context: RelayContext): Promise<PluginResponse> {
 	const { config, http, log } = context;
 	if (!config?.proxy) return text(404, "not found");
-	if (eventDomain(request.body) !== config.domain) return text(400, "unknown domain");
+	const event = parseEvent(request.body);
+	if (event?.domain !== config.domain) return text(400, "unknown domain");
 	if (!http) {
 		log.error("The network capability is missing: events cannot be relayed");
 		return text(502, "relay unavailable");
@@ -68,7 +76,7 @@ export async function relayEvent(request: RelayRequest, context: RelayContext): 
 		const upstream = await http.fetch(`${config.host}/api/event`, {
 			method: "POST",
 			headers,
-			body: request.body,
+			body: event.body,
 			signal: AbortSignal.timeout(RELAY_TIMEOUT_MS),
 		});
 		return text(upstream.status, await upstream.text());

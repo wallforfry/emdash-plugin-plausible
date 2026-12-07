@@ -53,6 +53,14 @@ describe("relayEvent", () => {
 		expect(calls[0]?.init?.body).toBe(body);
 	});
 
+	it("forwards only the domain it checked when the body repeats the key", async () => {
+		const { http, calls } = fakeHttp(accepted);
+		const body = '{"n":"pageview","d":"other.example","d":"example.com"}';
+		const response = await relayEvent({ body, meta: META }, { config: CONFIG, http, log: fakeLog().log });
+		expect(response.status).toBe(202);
+		expect(calls[0]?.init?.body).toBe('{"n":"pageview","d":"example.com"}');
+	});
+
 	it("omits headers for unknown visitor details", async () => {
 		const { http, calls } = fakeHttp(accepted);
 		const meta = { ...META, ip: null, userAgent: null };
