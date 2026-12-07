@@ -14,16 +14,17 @@ interface Setup {
 	readonly settings?: Readonly<Record<string, unknown>>;
 	readonly status?: number;
 	readonly http?: boolean;
+	readonly unreadable?: readonly string[];
 }
 
-function context({ settings = READY, status = 200, http = true }: Setup = {}) {
+function context({ settings = READY, status = 200, http = true, unreadable = [] }: Setup = {}) {
 	const queries: unknown[] = [];
 	const log = fakeLog();
 	const ctx: PluginContext = {
 		plugin: { id: "plausible", version: "0.0.0" },
 		storage: {},
 		kv: fakeKv().kv,
-		settings: fakeSettings(settings),
+		settings: fakeSettings(settings, unreadable),
 		log: log.log,
 		site: { name: "Example", url: "https://example.com", locale: "en" },
 		url: (path) => `https://example.com${path}`,
@@ -83,6 +84,15 @@ describe("audience route", () => {
 		expect(types(response.blocks)).toEqual(["empty"]);
 		expect(JSON.stringify(response.blocks).toLowerCase()).toContain(text);
 		expect(queries).toEqual([]);
+	});
+
+	it("asks for the key again when EmDash can no longer decrypt it", async () => {
+		const { ctx, queries, entries } = context({ unreadable: ["apiKey"] });
+		const response = await audience({ type: "page_load", page: "/" }, ctx, NOW);
+		expect(types(response.blocks)).toEqual(["empty"]);
+		expect(JSON.stringify(response.blocks)).toContain("EMDASH_ENCRYPTION_KEY");
+		expect(queries).toEqual([]);
+		expect(entries.map((entry) => entry.level)).toEqual(["warn"]);
 	});
 
 	it("shows Plausible's refusal as a banner", async () => {

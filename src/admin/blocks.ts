@@ -117,10 +117,12 @@ export function errorBanner(kind: StatsErrorKind): Block {
 	return { type: "banner", variant: "error", title: "Statistics unavailable", description: ERROR_MESSAGES[kind] };
 }
 
-export function setupNotice(missing: "domain" | "apiKey" | "invalid"): Block {
+export function setupNotice(missing: "domain" | "apiKey" | "unreadableKey" | "invalid"): Block {
 	const description = {
 		domain: "Set the site domain in the plugin settings (Plugins, gear icon on Plausible Analytics).",
 		apiKey: "Add a Stats API key in the plugin settings to show the audience here. Tracking works without it.",
+		unreadableKey:
+			"The Stats API key cannot be decrypted, because EMDASH_ENCRYPTION_KEY changed. Enter the key again in the plugin settings.",
 		invalid: "The plugin settings are invalid. Open them from Plugins, gear icon on Plausible Analytics.",
 	}[missing];
 	return { type: "empty", title: "Plausible is not connected", description };

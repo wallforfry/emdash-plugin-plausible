@@ -2,7 +2,7 @@ import type { Block, BlockResponse } from "@emdash-cms/blocks";
 import { z } from "astro/zod";
 import type { PluginContext } from "emdash";
 
-import { loadConfig, statsSiteId } from "../settings.js";
+import { loadConfig, loadStatsKey, statsSiteId } from "../settings.js";
 import { StatsError } from "../stats/client.js";
 import { isPeriod, type Period, PERIOD_LABELS } from "../stats/period.js";
 import { breakdown, type ReportSource, summary, timeseries } from "../stats/reports.js";
@@ -80,12 +80,17 @@ export async function audience(input: unknown, ctx: PluginContext, now: number):
 	const result = await loadConfig(ctx.settings);
 	if (result.status !== "ready") return { blocks: [setupNotice(result.status === "disabled" ? "domain" : "invalid")] };
 	const { config } = result;
-	if (config.apiKey === null) return { blocks: [setupNotice("apiKey")] };
+	const statsKey = await loadStatsKey(ctx.settings);
+	if (statsKey.status === "missing") return { blocks: [setupNotice("apiKey")] };
+	if (statsKey.status === "unreadable") {
+		ctx.log.warn("The Stats API key cannot be decrypted with the current EMDASH_ENCRYPTION_KEY");
+		return { blocks: [setupNotice("unreadableKey")] };
+	}
 	if (!ctx.http) return { blocks: [errorBanner("unavailable")] };
 
 	const source: ReportSource = {
 		kv: ctx.kv,
-		api: { http: ctx.http, host: config.host, apiKey: config.apiKey },
+		api: { http: ctx.http, host: config.host, apiKey: statsKey.key },
 		now,
 		siteId: statsSiteId(config),
 	};

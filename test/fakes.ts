@@ -1,9 +1,13 @@
-import type { HttpAccess, KVAccess, LogAccess, SettingsAccess } from "emdash";
+import { PluginSettingEncryptionError, type HttpAccess, type KVAccess, type LogAccess, type SettingsAccess } from "emdash";
 
-export function fakeSettings(values: Readonly<Record<string, unknown>>): SettingsAccess {
+/** `unreadable` lists the secrets EmDash fails to decrypt, as after a change of `EMDASH_ENCRYPTION_KEY`. */
+export function fakeSettings(values: Readonly<Record<string, unknown>>, unreadable: readonly string[] = []): SettingsAccess {
 	const notUsed = () => Promise.reject(new Error("not used by the plugin"));
 	return {
 		get: <T>(key: string) => {
+			if (unreadable.includes(key)) {
+				return Promise.reject(new PluginSettingEncryptionError("PLUGIN_SETTING_ENCRYPTION_KEY_UNKNOWN", "unavailable key"));
+			}
 			return Promise.resolve((values[key] ?? null) as T | null);
 		},
 		getVersioned: notUsed,
