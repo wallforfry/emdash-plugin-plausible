@@ -2,6 +2,7 @@ import type { PageFragmentHandler, PluginContext, PluginDescriptor, PluginRoute,
 import { definePlugin } from "emdash";
 
 import { name as PACKAGE, version as VERSION } from "../package.json";
+import { AUDIENCE_PAGE, AUDIENCE_WIDGET, audience } from "./admin/route.js";
 import { legacyCacheCleanup } from "./legacy-cache.js";
 import { MAX_EVENT_BYTES, relayEvent } from "./relay.js";
 import { loadConfig, type PlausibleConfig, settingsSchema } from "./settings.js";
@@ -44,17 +45,27 @@ const event: PluginRoute = {
 		),
 };
 
+const admin: PluginRoute = {
+	methods: ["POST"],
+	permission: "plugins:read",
+	handler: (ctx) => audience(ctx.input, ctx, Date.now()),
+};
+
 export function createPlugin(): ResolvedPlugin {
 	return definePlugin({
 		id: PLUGIN_ID,
 		displayName: "Plausible Analytics",
 		description: "Privacy-friendly audience measurement with Plausible, configured from the admin.",
 		version: VERSION,
-		// The relay calls the Plausible host, a setting, so it cannot be listed in `allowedHosts`.
+		// The relay and the Stats API call the Plausible host, a setting, so it cannot be listed in `allowedHosts`.
 		capabilities: ["hooks.page-fragments:register", "network:request:unrestricted"],
 		hooks: { "page:fragments": trackerInjector() },
-		routes: { [EVENT_ROUTE]: event },
-		admin: { settingsSchema },
+		routes: { [EVENT_ROUTE]: event, admin },
+		admin: {
+			settingsSchema,
+			pages: [{ path: AUDIENCE_PAGE, label: "Audience", icon: "chart-line" }],
+			widgets: [{ id: AUDIENCE_WIDGET, title: "Audience", size: "half" }],
+		},
 	});
 }
 

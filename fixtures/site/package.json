@@ -1,0 +1,26 @@
+{
+  "name": "emdash-plugin-plausible-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "mkdir -p data && node --env-file-if-exists=.env node_modules/astro/bin/astro.mjs dev --host localhost --port 4380"
+  },
+  "dependencies": {
+    "@astrojs/node": "11.1.14",
+    "@astrojs/react": "7.1.9",
+    "astro": "^7.4.14",
+    "emdash": "1.7.1",
+    "emdash-plugin-plausible": "workspace:*",
+    "kysely": "0.29.9",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "dependenciesMeta": {
+    "emdash-plugin-plausible": {
+      "injected": true
+    }
+  },
+  "emdash": {
+    "seed": "seed/seed.json"
+  }
+}

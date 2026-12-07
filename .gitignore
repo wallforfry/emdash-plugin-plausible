@@ -3,3 +3,7 @@ dist/
 *.tgz
 coverage/
 .DS_Store
+fixtures/*/.env
+fixtures/site/data/
+fixtures/site/emdash-env.d.ts
+fixtures/site/.astro/

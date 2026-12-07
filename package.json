@@ -46,6 +46,7 @@
 	"devDependencies": {
 		"@commitlint/cli": "^21.3.0",
 		"@commitlint/config-conventional": "^21.3.0",
+		"@emdash-cms/blocks": "1.7.1",
 		"@eslint/js": "^9.39.5",
 		"@plausible-analytics/tracker": "0.4.7",
 		"@types/node": "^24.0.0",

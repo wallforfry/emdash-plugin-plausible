@@ -1,5 +1,5 @@
 import { z } from "astro/zod";
-import type { SettingField, SettingsAccess } from "emdash";
+import { PluginSettingEncryptionError, type SettingField, type SettingsAccess } from "emdash";
 
 export const DEFAULT_HOST = "https://plausible.io";
 
@@ -54,6 +54,12 @@ export const settingsSchema = {
 		description: "Count a page view each time the part of the URL after # changes.",
 		default: false,
 	},
+	apiKey: {
+		type: "secret",
+		label: "Stats API key",
+		description:
+			"Optional. A Plausible key of type Stats API, to show the audience in the admin. Create it in Plausible under Settings, API Keys.",
+	},
 } as const satisfies Record<string, SettingField>;
 
 type SettingKey = keyof typeof settingsSchema;
@@ -98,6 +104,11 @@ export const configSchema = z.object({
 
 export type PlausibleConfig = z.output<typeof configSchema>;
 
+/** Plausible identifies a site by its first domain when several are tracked together. */
+export function statsSiteId(config: PlausibleConfig): string {
+	return config.domain.split(",")[0] ?? config.domain;
+}
+
 export type ConfigResult =
 	| { readonly status: "disabled" }
 	| { readonly status: "invalid"; readonly issues: readonly string[] }
@@ -111,7 +122,7 @@ async function read(settings: SettingsAccess, key: SettingKey): Promise<unknown>
 }
 
 export async function loadConfig(settings: SettingsAccess): Promise<ConfigResult> {
-	const keys = Object.keys(settingsSchema).filter((key): key is SettingKey => key in settingsSchema);
+	const keys = Object.keys(configSchema.shape).filter((key): key is SettingKey => key in settingsSchema);
 	const raw = Object.fromEntries(await Promise.all(keys.map(async (key) => [key, await read(settings, key)] as const)));
 
 	if (typeof raw.domain !== "string" || raw.domain.trim() === "") return { status: "disabled" };
@@ -124,4 +135,27 @@ export async function loadConfig(settings: SettingsAccess): Promise<ConfigResult
 		};
 	}
 	return { status: "ready", config: parsed.data };
+}
+
+export type StatsKeyResult =
+	| { readonly status: "missing" }
+	| { readonly status: "unreadable" }
+	| { readonly status: "ready"; readonly key: string };
+
+const statsKeySchema = z.string().trim().min(1);
+
+/**
+ * Read apart from the tracking settings: a secret EmDash can no longer decrypt, after
+ * `EMDASH_ENCRYPTION_KEY` was lost or replaced, throws on read and must not take tracking down.
+ */
+export async function loadStatsKey(settings: SettingsAccess): Promise<StatsKeyResult> {
+	let stored: unknown;
+	try {
+		stored = await settings.get<unknown>("apiKey");
+	} catch (error) {
+		if (error instanceof PluginSettingEncryptionError) return { status: "unreadable" };
+		throw error;
+	}
+	const parsed = statsKeySchema.safeParse(stored);
+	return parsed.success ? { status: "ready", key: parsed.data } : { status: "missing" };
 }

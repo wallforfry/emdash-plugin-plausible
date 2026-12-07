@@ -47,6 +47,11 @@ settings requires the `plugins:manage` permission.
 | Downloaded file types | empty | Extensions counted as downloads, such as `pdf, zip, epub`. They replace Plausible's list of common types; empty keeps that list. |
 | Track form submissions | off | Sends a `Form: Submission` event when a visitor submits a form that passes its validation (see below). Plausible shows it once a goal of that name exists. |
 | Hash-based routing | off | Counts a page view each time the URL fragment changes. |
+| Stats API key | empty | Plausible key of type **Stats API**, used only to show the audience in the admin. Write-only: the form shows whether a key is set, never the key. |
+
+The Stats API key is stored encrypted, so the server needs an `EMDASH_ENCRYPTION_KEY` environment
+variable before the key can be saved. Generate one with `npx emdash secrets generate` and keep a
+backup: a lost key makes the stored secret unreadable.
 
 Elements with a `plausible-event-name=…` class always send a custom event when clicked, or when
 submitted for a form: the tracker has no option to turn this off. A form carrying such a class, or
@@ -55,6 +60,41 @@ by script with `form.submit()` fires no submit event, so it is not counted.
 
 A change applies to the next page rendered. Invalid settings (a URL in the domain field, a host with
 a path) turn tracking off and are reported in the server log.
+
+## Audience in the admin
+
+The plugin adds an **Audience** page to the admin menu and an **Audience** widget to the dashboard,
+both readable with the `plugins:read` permission. Until the site domain and a Stats API key are set,
+they explain what is missing.
+
+- The widget shows the last 7 days: unique visitors, pageviews, bounce rate and visit duration, each
+  compared with the 7 days before, and a chart of visitors and pageviews per day.
+- The page shows the same figures over the last 7 days, 30 days or 12 months, the chart (per day, or
+  per month over 12 months), and the top 10 pages, sources and countries.
+
+![Audience page over the last 30 days: four figures, a daily chart and the top pages](docs/screenshots/audience-page.png)
+
+![Audience widget on the dashboard, over the last 7 days](docs/screenshots/audience-widget.png)
+
+The screenshots show test data from the fixture in `fixtures/`.
+
+Create the key in Plausible: account settings, **API Keys**, **New API Key**, type **Stats API**,
+with the team that owns the site selected. The figures come from Plausible's Stats API v2
+(`POST <host>/api/v2/query`), queried by the server: the key never reaches the browser.
+
+Plausible limits the Stats API to 600 requests per hour by default. The page costs 7 requests and
+the widget 4, so each answer is kept 5 minutes in the plugin's KV store, one entry per report and
+period. When Plausible is down, its host cannot be resolved or the limit is reached, the last
+answers are shown for up to an hour, under a notice that gives their age. Otherwise the page explains the error: key refused, unknown
+site, query rejected with Plausible's reason, Plausible down, limit reached or a local or private
+host refused by EmDash.
+
+Dates are calendar days in the site's time zone: Plausible tells the plugin what day it is there.
+The previous period covers the same span just before: the 7 or 30 days before, or for 12 months the
+same months one year earlier, up to the same day.
+
+The key is stored encrypted with `EMDASH_ENCRYPTION_KEY`. If that variable changes, EmDash can no
+longer decrypt the key: the page asks for it again, and tracking keeps working.
 
 ## How it works
 
@@ -108,9 +148,14 @@ The inline script needs `script-src 'unsafe-inline'`, or a nonce the site adds i
   `@plausible-analytics/tracker` reaches the site with the next plugin version.
 - Besides page views and the enabled events, the tracker sends `engagement` events (scroll depth and
   time on page). Plausible Community Edition records them from version 3.0.
+- The server reaches Plausible through EmDash's HTTP client, which refuses `localhost` and any host
+  resolving to a private or reserved address. With a Community Edition instance reached only over a
+  private network or the same Docker host, the relay and the Audience page fail; turn **Relay events
+  through the site** off so that browsers send events to the host directly.
 - Editors browsing their own site are counted. To exclude a browser, open the site's console and run
   `localStorage.plausible_ignore = "true"`.
-- The plugin only sends data. Statistics stay in the Plausible dashboard.
+- The admin shows a summary. Goals, custom properties, filters and real-time visitors stay in the
+  Plausible dashboard.
 
 ## Development
 
