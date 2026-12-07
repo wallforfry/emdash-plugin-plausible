@@ -1,4 +1,5 @@
 import type { Block } from "@emdash-cms/blocks";
+import { validateBlockResponse } from "@emdash-cms/blocks/server";
 import type { PluginContext } from "emdash";
 import { describe, expect, it } from "vitest";
 
@@ -51,6 +52,19 @@ function types(blocks: readonly Block[]): string[] {
 }
 
 describe("audience route", () => {
+	it.each<[string, Setup, unknown]>([
+		["page", {}, { type: "page_load", page: "/" }],
+		["widget", {}, { type: "page_load", page: "widget:audience" }],
+		["12 months", {}, { type: "block_action", action_id: "period", value: "12mo", page: "/" }],
+		["setup notice", { settings: { domain: "example.com" } }, { type: "page_load", page: "/" }],
+		["unreadable key", { unreadable: ["apiKey"] }, { type: "page_load", page: "/" }],
+		["error banner", { status: 401 }, { type: "page_load", page: "/" }],
+	])("answers valid Block Kit for the %s", async (_label, setup, interaction) => {
+		const { ctx } = context(setup);
+		const response = await audience(interaction, ctx, NOW);
+		expect(validateBlockResponse(response, { pluginPagePaths: ["/"] })).toEqual({ valid: true, errors: [] });
+	});
+
 	it("renders the full page on load", async () => {
 		const { ctx, queries } = context();
 		const response = await audience({ type: "page_load", page: "/" }, ctx, NOW);
