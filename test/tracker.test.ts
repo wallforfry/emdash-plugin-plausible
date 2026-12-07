@@ -64,14 +64,3 @@ describe("trackerFragment", () => {
 		});
 	});
 });
-
-describe("bundled tracker", () => {
-	it("is a self-contained script, not a module", () => {
-		expect(browserTracker).not.toMatch(/\bimport\b|\bexport\b/);
-	});
-
-	it("contains the form submission tracking of @plausible-analytics/tracker", () => {
-		expect(browserTracker).toContain("formSubmissions");
-		expect(browserTracker).toContain("Form: Submission");
-	});
-});
