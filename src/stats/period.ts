@@ -9,10 +9,12 @@ export const PERIOD_LABELS: Readonly<Record<Period, string>> = {
 
 export type DateRange = readonly [start: string, end: string];
 
+export type Interval = "time:day" | "time:month";
+
 export interface PeriodRanges {
 	readonly current: DateRange;
 	readonly previous: DateRange;
-	readonly interval: "time:day" | "time:month";
+	readonly interval: Interval;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -75,6 +77,20 @@ export function periodRanges(period: Period, siteToday: string): PeriodRanges {
 		case "12mo":
 			return lastTwelveMonths(today);
 	}
+}
+
+function nextBucket(date: Date, interval: Interval): Date {
+	return interval === "time:day"
+		? new Date(date.getTime() + DAY_MS)
+		: new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1));
+}
+
+/** Each day, or the first day of each month, of the current range: Plausible's bucket dates. */
+export function bucketDates({ current: [start, end], interval }: PeriodRanges): readonly string[] {
+	const last = new Date(`${end}T00:00:00Z`);
+	const first = new Date(`${start}T00:00:00Z`);
+	const step = (date: Date): readonly string[] => (date > last ? [] : [isoDate(date), ...step(nextBucket(date, interval))]);
+	return step(first);
 }
 
 export function isPeriod(value: unknown): value is Period {

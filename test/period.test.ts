@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isPeriod, periodRanges } from "../src/stats/period.js";
+import { bucketDates, isPeriod, periodRanges } from "../src/stats/period.js";
 
 const TODAY = "2026-12-07";
 
@@ -35,6 +35,27 @@ describe("periodRanges", () => {
 
 	it("crosses a year boundary", () => {
 		expect(periodRanges("7d", "2027-01-03").current).toEqual(["2026-12-28", "2027-01-03"]);
+	});
+});
+
+describe("bucketDates", () => {
+	it("lists each day of the range", () => {
+		expect(bucketDates(periodRanges("7d", "2027-01-03"))).toEqual([
+			"2026-12-28",
+			"2026-12-29",
+			"2026-12-30",
+			"2026-12-31",
+			"2027-01-01",
+			"2027-01-02",
+			"2027-01-03",
+		]);
+	});
+
+	it("lists the first day of each month", () => {
+		expect(bucketDates(periodRanges("12mo", "2026-03-15"))).toEqual([
+			"2025-04-01", "2025-05-01", "2025-06-01", "2025-07-01", "2025-08-01", "2025-09-01",
+			"2025-10-01", "2025-11-01", "2025-12-01", "2026-01-01", "2026-02-01", "2026-03-01",
+		]);
 	});
 });
 

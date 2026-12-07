@@ -1,6 +1,6 @@
 import { cachedQuery, type CachedStats } from "./cache.js";
 import type { Dimension, Metric, StatsRow } from "./client.js";
-import { type Period, periodRanges } from "./period.js";
+import { bucketDates, type Interval, type Period, periodRanges } from "./period.js";
 
 export interface Totals {
 	readonly visitors: number;
@@ -14,10 +14,16 @@ export interface Summary {
 	readonly previous: Totals;
 }
 
+/** `date` is a calendar date, `YYYY-MM-DD`: a day, or the first day of a month. */
 export interface Point {
-	readonly time: number;
+	readonly date: string;
 	readonly visitors: number;
 	readonly pageviews: number;
+}
+
+export interface Timeseries {
+	readonly interval: Interval;
+	readonly points: readonly Point[];
 }
 
 export interface BreakdownRow {
@@ -72,14 +78,8 @@ export async function summary(source: ReportSource, period: Period): Promise<Sum
 	return { current, previous };
 }
 
-/**
- * Plausible omits days without visits; the chart reads them as gaps. Its buckets are calendar dates
- * in the site's timezone, and the chart renders timestamps in the viewer's: noon UTC keeps the date
- * the same for any viewer between UTC-11 and UTC+11, where midnight UTC moves it back a day west of UTC.
- */
-const BUCKET_TIME = "T12:00:00Z";
-
-export async function timeseries(source: ReportSource, period: Period): Promise<readonly Point[]> {
+/** Plausible omits the days and months without visits; they count as zero. */
+export async function timeseries(source: ReportSource, period: Period): Promise<Timeseries> {
 	const ranges = periodRanges(period, source.today);
 	const rows = await cachedQuery(source, `timeseries:${period}`, {
 		site_id: source.siteId,
@@ -87,10 +87,12 @@ export async function timeseries(source: ReportSource, period: Period): Promise<
 		metrics: ["visitors", "pageviews"],
 		dimensions: [ranges.interval],
 	});
-	return rows.flatMap((row) => {
-		const time = Date.parse(`${row.dimensions[0] ?? ""}${BUCKET_TIME}`);
-		return Number.isNaN(time) ? [] : [{ time, visitors: metric(row, 0), pageviews: metric(row, 1) }];
+	const byDate = new Map(rows.map((row) => [row.dimensions[0] ?? "", row]));
+	const points = bucketDates(ranges).map((date) => {
+		const row = byDate.get(date);
+		return { date, visitors: metric(row, 0), pageviews: metric(row, 1) };
 	});
+	return { interval: ranges.interval, points };
 }
 
 export async function breakdown(source: ReportSource, period: Period, kind: Breakdown): Promise<readonly BreakdownRow[]> {

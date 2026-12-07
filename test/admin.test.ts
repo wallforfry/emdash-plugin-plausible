@@ -3,8 +3,8 @@ import { validateBlockResponse } from "@emdash-cms/blocks/server";
 import type { PluginContext } from "emdash";
 import { describe, expect, it } from "vitest";
 
-import { breakdownTabs, dashboardLink, statsBlock } from "../src/admin/blocks.js";
-import { change, count, duration, percent } from "../src/admin/format.js";
+import { breakdownTabs, chartBlock, dashboardLink, statsBlock } from "../src/admin/blocks.js";
+import { bucketLabel, change, count, duration, percent } from "../src/admin/format.js";
 import { audience } from "../src/admin/route.js";
 import { fakeKv, fakeLog, fakeSettings } from "./fakes.js";
 
@@ -162,6 +162,13 @@ describe("blocks", () => {
 		expect(block).toMatchObject({ items: [{}, {}, { label: "Bounce rate", description: "+20% vs previous period", trend: "neutral" }, {}] });
 	});
 
+	it("labels the chart with the site's calendar dates", () => {
+		const points = [{ date: "2026-12-01", visitors: 3, pageviews: 5 }];
+		expect(chartBlock({ interval: "time:day", points }, 200)).toMatchObject({
+			config: { chart_type: "custom", options: { xAxis: { type: "category", data: ["Dec 1"] }, series: [{ data: [3] }, { data: [5] }] } },
+		});
+	});
+
 	it("links to the site's dashboard in Plausible", () => {
 		expect(dashboardLink("https://plausible.io", "example.com")).toMatchObject({
 			type: "actions",
@@ -171,6 +178,10 @@ describe("blocks", () => {
 });
 
 describe("formatting", () => {
+	it("formats a bucket date the same in every time zone", () => {
+		expect([bucketLabel("2026-12-01", "time:day"), bucketLabel("2026-12-01", "time:month")]).toEqual(["Dec 1", "Dec 2026"]);
+	});
+
 	it("formats counts, durations and rates", () => {
 		expect([count(950), count(12_400), count(3_200_000)]).toEqual(["950", "12.4K", "3.2M"]);
 		expect([duration(42), duration(125.4), duration(0)]).toEqual(["42s", "2m 5s", "0s"]);

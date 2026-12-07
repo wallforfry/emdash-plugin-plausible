@@ -242,19 +242,32 @@ describe("reports", () => {
 		expect((await summary(s, "30d")).current).toEqual({ visitors: 0, pageviews: 0, bounceRate: 0, visitDuration: 0 });
 	});
 
-	it("turns daily rows into chart points", async () => {
+	it("turns daily rows into one point per day, zero where Plausible has none", async () => {
 		const { source: s, calls } = source(() => ({
 			results: [
 				{ dimensions: ["2026-12-01"], metrics: [3, 5] },
 				{ dimensions: ["not a date"], metrics: [1, 1] },
-				{ dimensions: ["2026-12-02"], metrics: [null, 2] },
+				{ dimensions: ["2026-12-03"], metrics: [null, 2] },
 			],
 		}));
-		expect(await timeseries(s, "7d")).toEqual([
-			{ time: Date.UTC(2026, 11, 1, 12), visitors: 3, pageviews: 5 },
-			{ time: Date.UTC(2026, 11, 2, 12), visitors: 0, pageviews: 2 },
+		const { interval, points } = await timeseries(s, "7d");
+		expect(interval).toBe("time:day");
+		expect(points.map((point) => point.date)).toEqual(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07"]);
+		expect(points.slice(0, 3)).toEqual([
+			{ date: "2026-12-01", visitors: 3, pageviews: 5 },
+			{ date: "2026-12-02", visitors: 0, pageviews: 0 },
+			{ date: "2026-12-03", visitors: 0, pageviews: 2 },
 		]);
 		expect(bodyOf(calls[0]?.init)).toMatchObject({ dimensions: ["time:day"] });
+	});
+
+	it("turns monthly rows into one point per month", async () => {
+		const { source: s } = source(() => ({ results: [{ dimensions: ["2026-12-01"], metrics: [7, 9] }] }));
+		const { interval, points } = await timeseries(s, "12mo");
+		expect(interval).toBe("time:month");
+		expect(points).toHaveLength(12);
+		expect(points.at(0)).toEqual({ date: "2026-01-01", visitors: 0, pageviews: 0 });
+		expect(points.at(-1)).toEqual({ date: "2026-12-01", visitors: 7, pageviews: 9 });
 	});
 
 	it("asks for the top 10 by visitors", async () => {

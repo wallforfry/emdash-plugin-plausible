@@ -2,8 +2,8 @@ import type { Block } from "@emdash-cms/blocks";
 
 import type { StatsErrorKind } from "../stats/client.js";
 import { type Period, PERIOD_LABELS, PERIODS } from "../stats/period.js";
-import type { Breakdown, BreakdownRow, Point, Summary } from "../stats/reports.js";
-import { change, count, duration, percent } from "./format.js";
+import type { Breakdown, BreakdownRow, Summary, Timeseries } from "../stats/reports.js";
+import { bucketLabel, change, count, duration, percent } from "./format.js";
 
 export const PERIOD_ACTION = "period";
 
@@ -33,18 +33,31 @@ export function statsBlock(summary: Summary): Block {
 	};
 }
 
-export function chartBlock(points: readonly Point[], height: number): Block {
+function lineSeries(name: string, color: string, data: readonly number[]) {
+	return { type: "line", name, color, data, showSymbol: false, areaStyle: { color, opacity: 0.12 } };
+}
+
+/**
+ * A category axis of preformatted dates. The timeseries chart takes timestamps
+ * and shows them in the viewer's time zone, which moved Plausible's calendar
+ * dates by a day for some viewers.
+ */
+export function chartBlock({ interval, points }: Timeseries, height: number): Block {
 	return {
 		type: "chart",
 		config: {
-			chart_type: "timeseries",
-			style: "line",
-			gradient: true,
+			chart_type: "custom",
 			height,
-			series: [
-				{ name: "Visitors", color: VISITORS_COLOR, data: points.map((point) => [point.time, point.visitors]) },
-				{ name: "Pageviews", color: PAGEVIEWS_COLOR, data: points.map((point) => [point.time, point.pageviews]) },
-			],
+			options: {
+				grid: { left: 8, right: 8, top: 16, bottom: 8, containLabel: true },
+				tooltip: { trigger: "axis" },
+				xAxis: { type: "category", boundaryGap: false, data: points.map((point) => bucketLabel(point.date, interval)) },
+				yAxis: { type: "value", minInterval: 1 },
+				series: [
+					lineSeries("Visitors", VISITORS_COLOR, points.map((point) => point.visitors)),
+					lineSeries("Pageviews", PAGEVIEWS_COLOR, points.map((point) => point.pageviews)),
+				],
+			},
 		},
 	};
 }
