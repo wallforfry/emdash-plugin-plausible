@@ -17,8 +17,8 @@ export function eventEndpoint(config: PlausibleConfig): string {
 }
 
 /**
- * The bundled `@plausible-analytics/tracker` reads its settings from its own
- * element (`document.currentScript`), so the code is the same on every page.
+ * The bundled browser entry reads the settings from its own element
+ * (`document.currentScript`), so the code is the same on every page.
  */
 export function trackerFragment(config: PlausibleConfig): PageFragmentContribution {
 	return {

@@ -20,9 +20,9 @@ export const settingsSchema = {
 	},
 	proxy: {
 		type: "boolean",
-		label: "Serve through the site",
+		label: "Relay events through the site",
 		description:
-			"Embed the tracker in the page and relay events through this site, so blockers that filter the Plausible host let them through.",
+			"Send events to this site, which forwards them to Plausible, so blockers that filter the Plausible host let them through.",
 		default: true,
 	},
 	outboundLinks: {
@@ -45,7 +45,7 @@ export const settingsSchema = {
 	formSubmissions: {
 		type: "boolean",
 		label: "Track form submissions",
-		description: "Send a Form: Submission event when a visitor submits a form.",
+		description: "Send a Form: Submission event when a visitor submits a valid form.",
 		default: false,
 	},
 	hashRouting: {

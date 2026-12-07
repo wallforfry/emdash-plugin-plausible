@@ -41,15 +41,17 @@ settings requires the `plugins:manage` permission.
 | --- | --- | --- |
 | Site domain | empty | Domain registered in Plausible, such as `example.com`. Several domains are separated by commas. Empty turns tracking off. |
 | Plausible host | `https://plausible.io` | Address of the Plausible instance, without a path. |
-| Serve through the site | on | Embeds the tracker in the page and relays events through the site (see below). |
+| Relay events through the site | on | Sends events to the site, which forwards them to Plausible (see below). |
 | Track outbound links | on | Sends an `Outbound Link: Click` event for links to other sites. |
 | Track file downloads | on | Sends a `File Download` event for links to common file types. |
 | Downloaded file types | empty | Extensions counted as downloads, such as `pdf, zip, epub`. They replace Plausible's list of common types; empty keeps that list. |
-| Track form submissions | off | Sends a `Form: Submission` event when a visitor submits a form. Plausible shows it once a goal of that name exists. |
+| Track form submissions | off | Sends a `Form: Submission` event when a visitor submits a form that passes its validation (see below). Plausible shows it once a goal of that name exists. |
 | Hash-based routing | off | Counts a page view each time the URL fragment changes. |
 
-Elements with a `plausible-event-name=…` class always send a custom event when clicked: the tracker
-has no option to turn this off.
+Elements with a `plausible-event-name=…` class always send a custom event when clicked, or when
+submitted for a form: the tracker has no option to turn this off. A form carrying such a class, or
+inside an element that does, sends its custom event instead of `Form: Submission`. A form submitted
+by script with `form.submit()` fires no submit event, so it is not counted.
 
 A change applies to the next page rendered. Invalid settings (a URL in the domain field, a host with
 a path) turn tracking off and are reported in the server log.
@@ -65,13 +67,13 @@ attributes on the same element, so the code is identical on every page and nothi
 render time. EmDash refuses to serve JavaScript from a plugin route, which is why the script is
 inline rather than served at its own URL.
 
-With **Serve through the site** on, the tracker sends events to `/_emdash/api/plugins/plausible/event`.
+With **Relay events through the site** on, the tracker sends events to `/_emdash/api/plugins/plausible/event`.
 That route forwards each event to `<host>/api/event` with the visitor's IP address and user agent,
 which Plausible needs to count unique visitors. It refuses events for any domain other than the
 configured one, so it cannot relay traffic for other sites. No request from the visitor's browser
 goes to the Plausible host, so blockers that filter that host let the events through.
 
-With **Serve through the site** off, the tracker sends events to `<host>/api/event` directly.
+With **Relay events through the site** off, the tracker sends events to `<host>/api/event` directly.
 
 ### Visitor IP address behind a proxy
 
