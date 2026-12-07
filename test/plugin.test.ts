@@ -2,7 +2,8 @@ import type { PluginContext } from "emdash";
 import { describe, expect, it } from "vitest";
 
 import { createPlugin, EVENT_PATH, plausiblePlugin } from "../src/index.js";
-import { fakeHttp, fakeKv, fakeLog, fakeSettings } from "./fakes.js";
+import { LEGACY_CACHE_KEY } from "../src/legacy-cache.js";
+import { type FakeKv, fakeHttp, fakeKv, fakeLog, fakeSettings } from "./fakes.js";
 
 const PAGE = {
 	url: "https://example.com/",
@@ -16,11 +17,11 @@ const PAGE = {
 	image: null,
 };
 
-function context(settings: Readonly<Record<string, unknown>>): PluginContext {
+function context(settings: Readonly<Record<string, unknown>>, store: FakeKv = fakeKv()): PluginContext {
 	return {
 		plugin: { id: "plausible", version: "0.0.0" },
 		storage: {},
-		kv: fakeKv().kv,
+		kv: store.kv,
 		settings: fakeSettings(settings),
 		http: fakeHttp(() => new Error("the tracker is not fetched")).http,
 		log: fakeLog().log,
@@ -29,13 +30,19 @@ function context(settings: Readonly<Record<string, unknown>>): PluginContext {
 	};
 }
 
-async function fragments(settings: Readonly<Record<string, unknown>>) {
+async function fragments(settings: Readonly<Record<string, unknown>>, store?: FakeKv) {
 	const hook = createPlugin().hooks["page:fragments"];
 	if (!hook) throw new Error("page:fragments is not registered");
-	return hook.handler({ page: PAGE }, context(settings));
+	return hook.handler({ page: PAGE }, context(settings, store));
 }
 
 describe("page:fragments", () => {
+	it("removes the 0.1.0 script cache on the first render", async () => {
+		const store = fakeKv({ [LEGACY_CACHE_KEY]: { code: "track()" } });
+		await fragments({}, store);
+		expect(store.store.has(LEGACY_CACHE_KEY)).toBe(false);
+	});
+
 	it("adds nothing until a domain is set", async () => {
 		expect(await fragments({})).toBeNull();
 	});

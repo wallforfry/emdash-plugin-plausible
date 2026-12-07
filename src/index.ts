@@ -2,6 +2,7 @@ import type { PageFragmentHandler, PluginContext, PluginDescriptor, PluginRoute,
 import { definePlugin } from "emdash";
 
 import { name as PACKAGE, version as VERSION } from "../package.json";
+import { legacyCacheCleanup } from "./legacy-cache.js";
 import { MAX_EVENT_BYTES, relayEvent } from "./relay.js";
 import { loadConfig, type PlausibleConfig, settingsSchema } from "./settings.js";
 import { EVENT_ROUTE, PLUGIN_ID, trackerFragment } from "./tracker.js";
@@ -22,10 +23,14 @@ async function readyConfig(ctx: PluginContext): Promise<PlausibleConfig | null> 
 	return result.status === "ready" ? result.config : null;
 }
 
-const injectTracker: PageFragmentHandler = async (_event, ctx) => {
-	const config = await readyConfig(ctx);
-	return config ? trackerFragment(config) : null;
-};
+function trackerInjector(): PageFragmentHandler {
+	const clearLegacyCache = legacyCacheCleanup();
+	return async (_event, ctx) => {
+		await clearLegacyCache(ctx);
+		const config = await readyConfig(ctx);
+		return config ? trackerFragment(config) : null;
+	};
+}
 
 const event: PluginRoute = {
 	methods: ["POST"],
@@ -47,7 +52,7 @@ export function createPlugin(): ResolvedPlugin {
 		version: VERSION,
 		// The relay calls the Plausible host, a setting, so it cannot be listed in `allowedHosts`.
 		capabilities: ["hooks.page-fragments:register", "network:request:unrestricted"],
-		hooks: { "page:fragments": injectTracker },
+		hooks: { "page:fragments": trackerInjector() },
 		routes: { [EVENT_ROUTE]: event },
 		admin: { settingsSchema },
 	});

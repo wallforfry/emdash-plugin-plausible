@@ -18,6 +18,8 @@
   and always written inline. The relay setting now only chooses where events go: the site's relay
   or the Plausible host. The script is no longer downloaded from the Plausible host nor cached in
   the plugin KV store.
+- The script cache left by 0.1.0 in the plugin KV store is deleted on the first page render after
+  the upgrade.
 - Elements with a `plausible-event-name=…` class always send their custom event.
 - The tracker also sends `engagement` events (scroll depth, time on page), relayed like the others.
 
