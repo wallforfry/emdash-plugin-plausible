@@ -132,6 +132,19 @@ const ERROR_MESSAGES: Readonly<Record<StatsErrorKind, string>> = {
 		"EmDash refuses requests to local and private addresses. Set a Plausible host that resolves to a public address.",
 };
 
+const MINUTE_MS = 60 * 1000;
+
+/** Shown above figures that come from the cache because Plausible did not answer. */
+export function staleNotice(oldestFetchedAt: number, now: number): Block {
+	const minutes = Math.max(1, Math.round((now - oldestFetchedAt) / MINUTE_MS));
+	return {
+		type: "banner",
+		variant: "alert",
+		title: "Plausible cannot be reached",
+		description: `These figures are from up to ${String(minutes)} min ago.`,
+	};
+}
+
 /** Only a rejected query carries Plausible's own reason, such as a plan without Stats API access. */
 export function errorBanner(kind: StatsErrorKind, detail?: string): Block {
 	const description = kind === "rejected" && detail ? `${ERROR_MESSAGES[kind]} ${detail}` : ERROR_MESSAGES[kind];

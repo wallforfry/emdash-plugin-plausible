@@ -14,8 +14,8 @@
   chart per day or per month, and the top 10 pages, sources and countries. The page offers the last
   7 days, 30 days or 12 months; the widget shows the last 7 days.
 - **Stats API key** setting, stored encrypted as a secret field. Answers are cached 5 minutes in the
-  plugin KV store, and the last answers are shown for up to an hour when Plausible is down or rate
-  limited. Periods end on today in the site's time zone.
+  plugin KV store, and the last answers are shown for up to an hour, with their age, when Plausible
+  is down or rate limited. Periods end on today in the site's time zone.
 
 ### Changed
 

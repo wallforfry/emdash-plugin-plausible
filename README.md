@@ -85,7 +85,7 @@ with the team that owns the site selected. The figures come from Plausible's Sta
 Plausible limits the Stats API to 600 requests per hour by default. The page costs 7 requests and
 the widget 4, so each answer is kept 5 minutes in the plugin's KV store, one entry per report and
 period. When Plausible is down, its host cannot be resolved or the limit is reached, the last
-answers are shown for up to an hour. Otherwise the page explains the error: key refused, unknown
+answers are shown for up to an hour, under a notice that gives their age. Otherwise the page explains the error: key refused, unknown
 site, query rejected with Plausible's reason, Plausible down, limit reached or a local or private
 host refused by EmDash.
 

@@ -1,6 +1,6 @@
 import type { Block } from "@emdash-cms/blocks";
 import { validateBlockResponse } from "@emdash-cms/blocks/server";
-import type { PluginContext } from "emdash";
+import type { KVAccess, PluginContext } from "emdash";
 import { describe, expect, it } from "vitest";
 
 import { breakdownTabs, chartBlock, dashboardLink, statsBlock } from "../src/admin/blocks.js";
@@ -17,16 +17,17 @@ interface Setup {
 	readonly http?: boolean;
 	readonly unreadable?: readonly string[];
 	readonly siteToday?: string;
+	readonly kv?: KVAccess;
 }
 
-function context({ settings = READY, status = 200, http = true, unreadable = [], siteToday = "2026-12-07" }: Setup = {}) {
+function context({ settings = READY, status = 200, http = true, unreadable = [], siteToday = "2026-12-07", kv = fakeKv().kv }: Setup = {}) {
 	const queries: unknown[] = [];
 	const resolvedDay = { date_range: [`${siteToday}T00:00:00+01:00`, `${siteToday}T23:59:59+01:00`] };
 	const log = fakeLog();
 	const ctx: PluginContext = {
 		plugin: { id: "plausible", version: "0.0.0" },
 		storage: {},
-		kv: fakeKv().kv,
+		kv,
 		settings: fakeSettings(settings, unreadable),
 		log: log.log,
 		site: { name: "Example", url: "https://example.com", locale: "en" },
@@ -118,6 +119,23 @@ describe("audience route", () => {
 		expect(JSON.stringify(response.blocks)).toContain("EMDASH_ENCRYPTION_KEY");
 		expect(queries).toEqual([]);
 		expect(entries.map((entry) => entry.level)).toEqual(["warn"]);
+	});
+
+	it("says when the figures come from the cache", async () => {
+		const { kv } = fakeKv();
+		await audience({ type: "page_load", page: "/" }, context({ kv }).ctx, NOW);
+		const later = NOW + 12 * 60 * 1000;
+		const response = await audience({ type: "page_load", page: "/" }, context({ kv, status: 503 }).ctx, later);
+		expect(types(response.blocks)).toEqual(["banner", "header", "actions", "stats", "chart", "tab", "actions"]);
+		expect(response.blocks[0]).toMatchObject({ variant: "alert", description: "These figures are from up to 12 min ago." });
+		expect(validateBlockResponse(response, { pluginPagePaths: ["/"] })).toEqual({ valid: true, errors: [] });
+	});
+
+	it("shows fresh figures without a notice", async () => {
+		const { kv } = fakeKv();
+		await audience({ type: "page_load", page: "/" }, context({ kv }).ctx, NOW);
+		const response = await audience({ type: "page_load", page: "/" }, context({ kv }).ctx, NOW + 60 * 1000);
+		expect(types(response.blocks)).toEqual(["header", "actions", "stats", "chart", "tab", "actions"]);
 	});
 
 	it("shows Plausible's reason for a rejected query", async () => {

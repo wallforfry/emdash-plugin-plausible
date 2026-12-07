@@ -15,6 +15,7 @@ import {
 	PERIOD_ACTION,
 	periodPicker,
 	setupNotice,
+	staleNotice,
 	statsBlock,
 } from "./blocks.js";
 
@@ -89,11 +90,13 @@ export async function audience(input: unknown, ctx: PluginContext, now: number):
 	}
 	if (!ctx.http) return { blocks: [errorBanner("unavailable")] };
 
+	const staleSince: number[] = [];
 	const stats: CachedStats = {
 		kv: ctx.kv,
 		log: ctx.log,
 		api: { http: ctx.http, host: config.host, apiKey: statsKey.key },
 		now,
+		onStale: (fetchedAt) => staleSince.push(fetchedAt),
 	};
 	const siteId = statsSiteId(config);
 	const period = requestedPeriod(interaction);
@@ -101,7 +104,7 @@ export async function audience(input: unknown, ctx: PluginContext, now: number):
 	try {
 		const source: ReportSource = { ...stats, siteId, today: await cachedSiteToday(stats, siteId) };
 		const blocks = isWidget(interaction) ? await widgetBlocks(source) : await pageBlocks(source, period, config.host);
-		return { blocks };
+		return { blocks: staleSince.length > 0 ? [staleNotice(Math.min(...staleSince), now), ...blocks] : blocks };
 	} catch (error) {
 		if (!(error instanceof StatsError)) throw error;
 		ctx.log.warn("Plausible Stats API query failed", { kind: error.kind, error: error.message });

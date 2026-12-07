@@ -34,6 +34,8 @@ export interface CachedStats {
 	readonly log: LogAccess;
 	readonly api: StatsApi;
 	readonly now: number;
+	/** Told when an expired answer stands in for Plausible, with the time it was fetched. */
+	readonly onStale?: (fetchedAt: number) => void;
 }
 
 async function readEntry<T>(source: CachedStats, key: string, identity: string, schema: z.ZodType<T>): Promise<Entry<T> | null> {
@@ -84,7 +86,10 @@ async function cached<T>(source: CachedStats, { name, request, schema, fetch }: 
 		await writeEntry(source, key, { identity, fetchedAt: source.now, value });
 		return value;
 	} catch (error) {
-		if (entry && isTransient(error) && source.now - entry.fetchedAt < MAX_STALE_MS) return entry.value;
+		if (entry && isTransient(error) && source.now - entry.fetchedAt < MAX_STALE_MS) {
+			source.onStale?.(entry.fetchedAt);
+			return entry.value;
+		}
 		throw error;
 	}
 }
