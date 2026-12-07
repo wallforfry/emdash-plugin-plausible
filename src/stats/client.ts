@@ -24,7 +24,14 @@ const rowSchema = z.object({
 
 export type StatsRow = z.infer<typeof rowSchema>;
 
-const responseSchema = z.object({ results: z.array(rowSchema) });
+export const rowsSchema = z.array(rowSchema);
+
+const responseSchema = z.object({ results: rowsSchema });
+
+/** Plausible echoes the query with its date range resolved in the site's time zone. */
+const resolvedDaySchema = z.object({
+	query: z.object({ date_range: z.tuple([z.string().regex(/^\d{4}-\d{2}-\d{2}T/), z.string()]) }),
+});
 
 export type StatsErrorKind = "unauthorized" | "not_found" | "rate_limited" | "rejected" | "unavailable" | "blocked_host";
 
@@ -64,13 +71,13 @@ export interface StatsApi {
 	readonly apiKey: string;
 }
 
-export async function queryStats(api: StatsApi, query: StatsQuery): Promise<readonly StatsRow[]> {
+async function postQuery<T>(api: StatsApi, body: unknown, schema: z.ZodType<T>): Promise<T> {
 	let response: Response;
 	try {
 		response = await api.http.fetch(`${api.host}/api/v2/query`, {
 			method: "POST",
 			headers: { Authorization: `Bearer ${api.apiKey}`, "Content-Type": "application/json" },
-			body: JSON.stringify(query),
+			body: JSON.stringify(body),
 			signal: AbortSignal.timeout(QUERY_TIMEOUT_MS),
 		});
 	} catch (error) {
@@ -79,7 +86,17 @@ export async function queryStats(api: StatsApi, query: StatsQuery): Promise<read
 
 	if (!response.ok) throw new StatsError(kindOf(response.status), await errorDetail(response));
 
-	const parsed = responseSchema.safeParse(await response.json().catch(() => null));
+	const parsed = schema.safeParse(await response.json().catch(() => null));
 	if (!parsed.success) throw new StatsError("unavailable", "Unexpected response from the Stats API");
-	return parsed.data.results;
+	return parsed.data;
+}
+
+export async function queryStats(api: StatsApi, query: StatsQuery): Promise<readonly StatsRow[]> {
+	return (await postQuery(api, query, responseSchema)).results;
+}
+
+/** Today's date (YYYY-MM-DD) in the site's time zone, which only Plausible knows. */
+export async function querySiteToday(api: StatsApi, siteId: string): Promise<string> {
+	const resolved = await postQuery(api, { site_id: siteId, metrics: ["visitors"], date_range: "day" }, resolvedDaySchema);
+	return resolved.query.date_range[0].slice(0, 10);
 }

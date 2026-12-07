@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { STATS_TTL_MS, cachedQuery } from "../src/stats/cache.js";
-import { queryStats, type StatsQuery } from "../src/stats/client.js";
+import { querySiteToday, queryStats, type StatsQuery } from "../src/stats/client.js";
 import { breakdown, summary, timeseries } from "../src/stats/reports.js";
 import { fakeHttp, fakeKv, fakeLog } from "./fakes.js";
 
@@ -61,6 +61,17 @@ describe("queryStats", () => {
 		});
 		const { api: stats } = api(() => refusal);
 		await expect(queryStats(stats, QUERY)).rejects.toMatchObject({ kind: "blocked_host" });
+	});
+
+	it("reads today in the site's time zone from the resolved query", async () => {
+		const { api: stats, calls } = api(() => json({ results: [], query: { date_range: ["2026-12-08T00:00:00+09:00", "2026-12-08T23:59:59+09:00"] } }));
+		expect(await querySiteToday(stats, "example.com")).toBe("2026-12-08");
+		expect(bodyOf(calls[0]?.init)).toEqual({ site_id: "example.com", metrics: ["visitors"], date_range: "day" });
+	});
+
+	it("rejects a resolved query without a date", async () => {
+		const { api: stats } = api(() => json({ results: [], query: { date_range: "day" } }));
+		await expect(querySiteToday(stats, "example.com")).rejects.toMatchObject({ kind: "unavailable" });
 	});
 
 	it("rejects a response of the wrong shape", async () => {
@@ -154,7 +165,7 @@ describe("reports", () => {
 		};
 		return {
 			calls: fake.calls,
-			source: { kv: fakeKv().kv, log: fakeLog().log, api: { http, host: "https://plausible.io", apiKey: "k" }, now: NOW, siteId: "example.com" },
+			source: { kv: fakeKv().kv, log: fakeLog().log, api: { http, host: "https://plausible.io", apiKey: "k" }, now: NOW, siteId: "example.com", today: "2026-12-07" },
 		};
 	}
 

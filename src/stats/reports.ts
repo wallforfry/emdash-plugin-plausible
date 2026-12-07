@@ -40,6 +40,8 @@ const TOTAL_METRICS: readonly Metric[] = ["visitors", "pageviews", "bounce_rate"
 
 export interface ReportSource extends CachedStats {
 	readonly siteId: string;
+	/** `YYYY-MM-DD` in the site's time zone. */
+	readonly today: string;
 }
 
 function metric(row: StatsRow | undefined, index: number): number {
@@ -57,7 +59,7 @@ function totals(rows: readonly StatsRow[]): Totals {
 }
 
 export async function summary(source: ReportSource, period: Period): Promise<Summary> {
-	const ranges = periodRanges(period, source.now);
+	const ranges = periodRanges(period, source.today);
 	const [current, previous] = await Promise.all(
 		(["current", "previous"] as const).map((which) =>
 			cachedQuery(source, `summary:${period}:${which}`, {
@@ -78,7 +80,7 @@ export async function summary(source: ReportSource, period: Period): Promise<Sum
 const BUCKET_TIME = "T12:00:00Z";
 
 export async function timeseries(source: ReportSource, period: Period): Promise<readonly Point[]> {
-	const ranges = periodRanges(period, source.now);
+	const ranges = periodRanges(period, source.today);
 	const rows = await cachedQuery(source, `timeseries:${period}`, {
 		site_id: source.siteId,
 		date_range: ranges.current,
@@ -95,7 +97,7 @@ export async function breakdown(source: ReportSource, period: Period, kind: Brea
 	const dimension = BREAKDOWN_DIMENSIONS[kind];
 	const rows = await cachedQuery(source, `${kind}:${period}`, {
 		site_id: source.siteId,
-		date_range: periodRanges(period, source.now).current,
+		date_range: periodRanges(period, source.today).current,
 		metrics: ["visitors", "pageviews"],
 		dimensions: [dimension],
 		order_by: [["visitors", "desc"]],

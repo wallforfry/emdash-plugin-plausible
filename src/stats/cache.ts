@@ -1,18 +1,26 @@
 import { z } from "astro/zod";
 import type { KVAccess, LogAccess } from "emdash";
 
-import { queryStats, StatsError, type StatsApi, type StatsErrorKind, type StatsQuery, type StatsRow } from "./client.js";
+import {
+	querySiteToday,
+	queryStats,
+	rowsSchema,
+	StatsError,
+	type StatsApi,
+	type StatsErrorKind,
+	type StatsQuery,
+	type StatsRow,
+} from "./client.js";
 
 /** Several editors on the dashboard must stay well under Plausible's 600 requests per hour. */
 export const STATS_TTL_MS = 5 * 60 * 1000;
 
-const entrySchema = z.object({
-	query: z.string(),
-	fetchedAt: z.number(),
-	rows: z.array(z.object({ dimensions: z.array(z.string()), metrics: z.array(z.number().nullable()) })),
-});
+const entrySchema = z.object({ identity: z.string(), fetchedAt: z.number(), value: z.unknown() });
 
-type Entry = z.infer<typeof entrySchema>;
+interface Entry<T> {
+	readonly fetchedAt: number;
+	readonly value: T;
+}
 
 /** Failures a later retry may clear. A refused key, an unknown site or a bad query must reach the editor. */
 const TRANSIENT_KINDS: readonly StatsErrorKind[] = ["unavailable", "rate_limited"];
@@ -24,17 +32,19 @@ export interface CachedStats {
 	readonly now: number;
 }
 
-async function readEntry(source: CachedStats, key: string, identity: string): Promise<Entry | null> {
+async function readEntry<T>(source: CachedStats, key: string, identity: string, schema: z.ZodType<T>): Promise<Entry<T> | null> {
 	try {
-		const parsed = entrySchema.safeParse(await source.kv.get<unknown>(key));
-		return parsed.success && parsed.data.query === identity ? parsed.data : null;
+		const entry = entrySchema.safeParse(await source.kv.get<unknown>(key));
+		if (!entry.success || entry.data.identity !== identity) return null;
+		const value = schema.safeParse(entry.data.value);
+		return value.success ? { fetchedAt: entry.data.fetchedAt, value: value.data } : null;
 	} catch (error) {
 		source.log.warn("Could not read the cached Plausible stats", { key, error: String(error) });
 		return null;
 	}
 }
 
-async function writeEntry(source: CachedStats, key: string, entry: Entry): Promise<void> {
+async function writeEntry(source: CachedStats, key: string, entry: z.infer<typeof entrySchema>): Promise<void> {
 	try {
 		await source.kv.set(key, entry);
 	} catch (error) {
@@ -47,23 +57,31 @@ function isTransient(error: unknown): boolean {
 }
 
 /**
- * One KV entry per report slot (report and period), replaced when the query
- * or the Plausible host changes, so the store does not grow with each new day.
- * A transient failure serves the expired rows of the same query rather than an
- * error; the query holds the date range, so those rows are from the same day.
+ * One KV entry per slot, replaced when the request or the Plausible host
+ * changes, so the store does not grow with each new day. A transient failure
+ * serves the expired value of the same request rather than an error.
  */
-export async function cachedQuery(source: CachedStats, slot: string, query: StatsQuery): Promise<readonly StatsRow[]> {
+async function cached<T>(source: CachedStats, slot: string, request: unknown, schema: z.ZodType<T>, fetch: () => Promise<T>): Promise<T> {
 	const key = `stats:${slot}`;
-	const identity = JSON.stringify({ host: source.api.host, query });
-	const cached = await readEntry(source, key, identity);
-	if (cached && source.now - cached.fetchedAt < STATS_TTL_MS) return cached.rows;
+	const identity = JSON.stringify({ host: source.api.host, request });
+	const entry = await readEntry(source, key, identity, schema);
+	if (entry && source.now - entry.fetchedAt < STATS_TTL_MS) return entry.value;
 
 	try {
-		const rows = await queryStats(source.api, query);
-		await writeEntry(source, key, { query: identity, fetchedAt: source.now, rows: [...rows] });
-		return rows;
+		const value = await fetch();
+		await writeEntry(source, key, { identity, fetchedAt: source.now, value });
+		return value;
 	} catch (error) {
-		if (cached && isTransient(error)) return cached.rows;
+		if (entry && isTransient(error)) return entry.value;
 		throw error;
 	}
+}
+
+/** The query holds its date range, so expired rows served over a failure are from the same day. */
+export function cachedQuery(source: CachedStats, slot: string, query: StatsQuery): Promise<readonly StatsRow[]> {
+	return cached(source, slot, query, rowsSchema, () => queryStats(source.api, query));
+}
+
+export function cachedSiteToday(source: CachedStats, siteId: string): Promise<string> {
+	return cached(source, "today", siteId, z.string(), () => querySiteToday(source.api, siteId));
 }

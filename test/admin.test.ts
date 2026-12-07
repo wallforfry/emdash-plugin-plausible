@@ -15,10 +15,12 @@ interface Setup {
 	readonly status?: number;
 	readonly http?: boolean;
 	readonly unreadable?: readonly string[];
+	readonly siteToday?: string;
 }
 
-function context({ settings = READY, status = 200, http = true, unreadable = [] }: Setup = {}) {
+function context({ settings = READY, status = 200, http = true, unreadable = [], siteToday = "2026-12-07" }: Setup = {}) {
 	const queries: unknown[] = [];
+	const resolvedDay = { date_range: [`${siteToday}T00:00:00+01:00`, `${siteToday}T23:59:59+01:00`] };
 	const log = fakeLog();
 	const ctx: PluginContext = {
 		plugin: { id: "plausible", version: "0.0.0" },
@@ -31,8 +33,11 @@ function context({ settings = READY, status = 200, http = true, unreadable = [] 
 		...(http && {
 			http: {
 				fetch: (_url: string, init?: RequestInit) => {
-					queries.push(typeof init?.body === "string" ? JSON.parse(init.body) : null);
-					const body = status === 200 ? { results: [{ dimensions: ["2026-12-01"], metrics: [10, 20, 30, 40] }] } : { error: "no" };
+					const query: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+					const asksToday = typeof query === "object" && query !== null && "date_range" in query && query.date_range === "day";
+					if (!asksToday) queries.push(query);
+					const results = [{ dimensions: ["2026-12-01"], metrics: [10, 20, 30, 40] }];
+					const body = status === 200 ? { results, query: resolvedDay } : { error: "no" };
 					return Promise.resolve(new Response(JSON.stringify(body), { status }));
 				},
 			},
@@ -66,6 +71,12 @@ describe("audience route", () => {
 		const response = await audience({ type: "block_action", action_id: "period", value: "12mo", page: "/" }, ctx, NOW);
 		expect(response.blocks[1]).toMatchObject({ elements: [{ initial_value: "12mo" }] });
 		expect(queries[0]).toMatchObject({ date_range: ["2026-01-01", "2026-12-07"] });
+	});
+
+	it("ends the period on today in the site's time zone", async () => {
+		const { ctx, queries } = context({ siteToday: "2026-12-08" });
+		await audience({ type: "page_load", page: "/" }, ctx, NOW);
+		expect(queries[0]).toMatchObject({ date_range: ["2026-11-09", "2026-12-08"] });
 	});
 
 	it("ignores an unknown period", async () => {

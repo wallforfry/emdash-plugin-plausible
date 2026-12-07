@@ -82,13 +82,18 @@ Create the key in Plausible: account settings, **API Keys**, **New API Key**, ty
 with the team that owns the site selected. The figures come from Plausible's Stats API v2
 (`POST <host>/api/v2/query`), queried by the server: the key never reaches the browser.
 
-Plausible limits the Stats API to 600 requests per hour by default. The page costs 6 requests and
-the widget 3, so each answer is kept 5 minutes in the plugin's KV store, one entry per report and
-period. When Plausible cannot be reached, the last answer is shown; with none, the page explains
-the error (key refused, unknown site, limit reached, Plausible down, host refused by EmDash).
+Plausible limits the Stats API to 600 requests per hour by default. The page costs 7 requests and
+the widget 4, so each answer is kept 5 minutes in the plugin's KV store, one entry per report and
+period. When Plausible is down or the limit is reached, the last answer of the same day is shown.
+Otherwise the page explains the error: key refused, unknown site, query rejected, Plausible down,
+limit reached or host refused by EmDash.
 
-Dates are calendar days, which Plausible reads in the site's time zone. The previous period has
-the same length as the current one.
+Dates are calendar days in the site's time zone: Plausible tells the plugin what day it is there.
+The previous period covers the same span just before: the 7 or 30 days before, or for 12 months the
+same months one year earlier, up to the same day.
+
+The key is stored encrypted with `EMDASH_ENCRYPTION_KEY`. If that variable changes, EmDash can no
+longer decrypt the key: the page asks for it again, and tracking keeps working.
 
 ## How it works
 

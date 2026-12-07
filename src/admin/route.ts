@@ -5,6 +5,7 @@ import type { PluginContext } from "emdash";
 import { loadConfig, loadStatsKey, statsSiteId } from "../settings.js";
 import { StatsError } from "../stats/client.js";
 import { isPeriod, type Period, PERIOD_LABELS } from "../stats/period.js";
+import { cachedSiteToday, type CachedStats } from "../stats/cache.js";
 import { breakdown, type ReportSource, summary, timeseries } from "../stats/reports.js";
 import {
 	breakdownTabs,
@@ -88,16 +89,17 @@ export async function audience(input: unknown, ctx: PluginContext, now: number):
 	}
 	if (!ctx.http) return { blocks: [errorBanner("unavailable")] };
 
-	const source: ReportSource = {
+	const stats: CachedStats = {
 		kv: ctx.kv,
 		log: ctx.log,
 		api: { http: ctx.http, host: config.host, apiKey: statsKey.key },
 		now,
-		siteId: statsSiteId(config),
 	};
+	const siteId = statsSiteId(config);
 	const period = requestedPeriod(interaction);
 
 	try {
+		const source: ReportSource = { ...stats, siteId, today: await cachedSiteToday(stats, siteId) };
 		const blocks = isWidget(interaction) ? await widgetBlocks(source) : await pageBlocks(source, period, config.host);
 		return { blocks };
 	} catch (error) {

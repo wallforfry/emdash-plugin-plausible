@@ -21,11 +21,6 @@ function isoDate(date: Date): string {
 	return date.toISOString().slice(0, 10);
 }
 
-function utcDay(time: number): Date {
-	const date = new Date(time);
-	return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-}
-
 function lastDays(today: Date, days: number): PeriodRanges {
 	const start = new Date(today.getTime() - (days - 1) * DAY_MS);
 	const previousEnd = new Date(start.getTime() - DAY_MS);
@@ -41,11 +36,23 @@ function monthStart(today: Date, monthsBack: number): Date {
 	return new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - monthsBack, 1));
 }
 
-/** The current month counts as the 12th, so the chart ends on today. */
+/** The same day one year earlier, or the last day of that month when it is shorter (29 February). */
+function yearEarlier(today: Date): Date {
+	const year = today.getUTCFullYear() - 1;
+	const month = today.getUTCMonth();
+	const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+	return new Date(Date.UTC(year, month, Math.min(today.getUTCDate(), lastDay)));
+}
+
+/**
+ * The current month counts as the 12th, so the chart ends on today. The
+ * previous period is the same span one year earlier, so a partial month is
+ * compared with the same part of that month.
+ */
 function lastTwelveMonths(today: Date): PeriodRanges {
 	const start = monthStart(today, 11);
 	const previousStart = monthStart(today, 23);
-	const previousEnd = new Date(start.getTime() - DAY_MS);
+	const previousEnd = yearEarlier(today);
 	return {
 		current: [isoDate(start), isoDate(today)],
 		previous: [isoDate(previousStart), isoDate(previousEnd)],
@@ -55,11 +62,11 @@ function lastTwelveMonths(today: Date): PeriodRanges {
 
 /**
  * Explicit date ranges rather than Plausible's `"7d"` shortcuts, so the
- * previous period is the same length and the comparison is fair. Dates are
- * read by Plausible in the site's time zone.
+ * previous period has the same span and the comparison is fair. `siteToday`
+ * is a `YYYY-MM-DD` date in the site's time zone, where Plausible reads them.
  */
-export function periodRanges(period: Period, now: number): PeriodRanges {
-	const today = utcDay(now);
+export function periodRanges(period: Period, siteToday: string): PeriodRanges {
+	const today = new Date(`${siteToday}T00:00:00Z`);
 	switch (period) {
 		case "7d":
 			return lastDays(today, 7);
