@@ -72,6 +72,12 @@ they explain what is missing.
 - The page shows the same figures over the last 7 days, 30 days or 12 months, the chart (per day, or
   per month over 12 months), and the top 10 pages, sources and countries.
 
+![Audience page over the last 30 days: four figures, a daily chart and the top pages](docs/screenshots/audience-page.png)
+
+![Audience widget on the dashboard, over the last 7 days](docs/screenshots/audience-widget.png)
+
+The screenshots show test data from the fixture in `fixtures/`.
+
 Create the key in Plausible: account settings, **API Keys**, **New API Key**, type **Stats API**,
 with the team that owns the site selected. The figures come from Plausible's Stats API v2
 (`POST <host>/api/v2/query`), queried by the server: the key never reaches the browser.
